@@ -1,6 +1,6 @@
 From Linden Require Import ProofSetup.
 From Linden.Semantics Require Import Examples Chars Groups GroupMapLemmas.
-From Linden.Rewriting Require Import Unamb.
+From Linden.Rewriting Require Import Unamb RegexpTree.
 Import FlatMap.
 
 (** * Some rewrites of lookarounds *)
@@ -9,14 +9,7 @@ Section Lookarounds.
   Context {params: LindenParameters}.
   Context (rer: RegExpRecord).
 
-  Lemma lookaround_min_quantifier_epsilon:
-    forall greedy d lk r min,
-      Quantified greedy min d (Lookaround lk r)
-        ≅[rer] Quantified greedy min 0 r.
-  Proof.
-    
-    
-    Lemma lookaround_quantifier_epsilon:
+  Lemma lookaround_quantifier_epsilon:
       forall greedy d lk r,
         Quantified greedy 0 d (Lookaround lk r)
           ≅[rer] Quantified greedy 0 0 r.
@@ -35,6 +28,30 @@ Section Lookarounds.
       all: destruct (positivity lk), (tree_leaves treelk (GroupMap.reset (def_groups r) g) i (lk_dir lk)); simpl; try destruct l; reflexivity.
     Qed.
 
+
+    Lemma lookaround_min_quantifier_epsilon:
+      forall greedy d lk r min,
+      Quantified greedy min d (Lookaround lk r)
+        ≅[rer] Quantified greedy min 0 (Lookaround lk r).
+    Proof.
+      intros greedy d lk r min dir.
+      destruct dir.
+      - etransitivity. {
+          erewrite <- bounded_atmost_forward.
+          eapply Examples.seq_equiv_dir. reflexivity.
+          eapply lookaround_quantifier_epsilon.
+        } 
+        eapply Examples.quantified_zero_seq_right.
+        simpl. eapply incl_refl.
+      - etransitivity. {
+          erewrite <- atmost_bounded_backward.
+          eapply Examples.seq_equiv_dir.
+          eapply lookaround_quantifier_epsilon. reflexivity.
+        } eapply Examples.quantified_zero_seq_left.
+        simpl. eapply incl_refl.
+    Qed.
+        
+      
     Ltac lookaround_simpl :=
       repeat (match goal with
               | [H: _ :: _ = [] |- _] => discriminate
