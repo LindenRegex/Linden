@@ -270,44 +270,6 @@ Section Tree.
   Definition seql {A} (l1 : option (list A)) l2 := match l1 with None => l2 |  Some _ => l1 end.
   Definition consop {A} (x:A) q := match q with Some q =>  Some (x::q) | None => None end.
 
-  (* *)
- Fixpoint matchall_res (t:tree) (gm:group_map) (inp:input) (dir: Direction):  option (list leaf) :=
-    match t with
-    | Mismatch => None (* all infos should be discarded *)
-    | Match => Some [] (*  *)
-    | Choice t1 t2 =>
-        seql (matchall_res t1 gm inp dir) (matchall_res t2 gm inp dir)
-    | Read c t1 => matchall_res t1 gm (advance_input' inp dir) dir
-    | Progress t1 => matchall_res t1 gm inp dir
-    | GroupAction a t1 => match a with 
-                            | Close 0 => consop (inp,GroupMap.update (idx inp) a gm) (matchall_res t1 GroupMap.empty inp dir) (* special case, we finished a match *)
-                            | _ =>  matchall_res t1 (GroupMap.update (idx inp) a gm) inp dir
-                          end
-    | LK lk tlk t1 =>
-        match (positivity lk) with
-        | true =>
-            match tree_res tlk gm inp (lk_dir lk) with
-            | None => None
-            (* using the captures defined in the first branch of the lookahead *)
-            | Some (_,gm')=> matchall_res t1 gm' inp dir
-            end
-        | false =>
-            match tree_res tlk gm inp (lk_dir lk) with
-            (* using previous captures *)
-            | None => matchall_res t1 gm inp dir
-            | Some _ => None
-            end
-        end
-    | LKFail _ _ => None
-    | AnchorPass _ t => matchall_res t gm inp dir
-    | ReadBackRef br_str t => matchall_res t gm (advance_input_n inp (length br_str) dir) dir
-    end.
-
-  Definition matchall_first_leaf (t: tree) (inp : input) := 
-    match (matchall_res t GroupMap.empty inp forward) with 
-      | Some l => l 
-      | None => []
-    end.
 
   Fixpoint tree_res' (t:tree) (gm:group_hst) (inp:input) (dir: Direction): option (input * group_hst) :=
     match t with
@@ -337,6 +299,37 @@ Section Tree.
     | AnchorPass _ t => tree_res' t gm inp dir
     | ReadBackRef br_str t => tree_res' t gm (advance_input_n inp (length br_str) dir) dir
     end.
+
+
+  Fixpoint tree_leaves' (t:tree) (gm:group_hst) (inp:input) (dir: Direction): list (input * group_hst) :=
+    match t with
+    | Mismatch => []
+    | Match => [(inp, gm)]
+    | Choice t1 t2 =>
+        tree_leaves' t1 gm inp dir ++ tree_leaves' t2 gm inp dir
+    | Read c t1 => tree_leaves' t1 gm (advance_input' inp dir) dir
+    | Progress t1 => tree_leaves' t1 gm inp dir
+    | GroupAction a t1 => tree_leaves' t1 (GroupHistory.update (idx inp) a gm) inp dir
+    | LK lk tlk t1 =>
+        match (positivity lk) with (* Do we want to explore all the branches of the lookahead tree that succeed? *)
+        | true =>
+            match (tree_leaves' tlk gm inp (lk_dir lk)) with
+            | [] => []             (* should not happen *)
+            (* using the captures defined in the first branch of the lookaround *)
+            | (_, gm')::_ => tree_leaves' t1 gm' inp dir
+            end
+        | false =>
+            match (tree_leaves' tlk gm inp (lk_dir lk)) with
+            (* using previous captures *)
+            | [] => tree_leaves' t1 gm inp dir
+            | _ => []              (* should not happen *)
+            end
+        end
+    | LKFail _ _ => []
+    | AnchorPass _ t => tree_leaves' t gm inp dir
+    | ReadBackRef br_str t => tree_leaves' t gm (advance_input_n inp (length br_str) dir) dir
+    end.
+
 
 
   (** * No Result - argument irrelevance  *)

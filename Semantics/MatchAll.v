@@ -376,6 +376,102 @@ Section BigProof.
           inv H3. inv ISTREE2. inv ISTREE. exists (inp',gm). rewrite in_app_iff. right. now constructor. 
   Qed. 
 
+  
+  Lemma history_erasure_correct: 
+  forall t r inp gm dir gm' inp' gmh gmh',  
+  gm = hst_erase gmh ->
+  is_tree rer r inp gm dir t -> 
+  gm' = hst_erase gmh' ->
+  ((tree_res' t gmh inp dir = Some (inp', gmh') ->
+  tree_res t gm inp dir = Some (inp', gm')) 
+  /\ (tree_res' t gmh inp dir = None -> 
+  tree_res t gm inp dir = None)).
+  Proof.
+  intros t r inp gm dir gm' inp' gmh gmh' Hgm Ht.
+  generalize dependent gmh. revert inp' gmh' gm'.
+  induction Ht;intros inp' gmh' gm' gmh Hgm Hgm';split;intro ;cbn in *;eauto.
+  all: try  now inv H.
+  all: try now (eapply IHHt;eauto).
+  - eapply IHHt;eauto. now apply hst_erase_close.
+  - eapply IHHt;eauto. now apply hst_erase_close. 
+  - apply read_char_success_advance in READ. 
+    unfold advance_input' in *. rewrite READ in *.
+    eapply IHHt;eauto.
+  - apply read_char_success_advance in READ. unfold advance_input' in *. 
+    rewrite READ in *. eapply IHHt;eauto.
+  - destruct (tree_res' t1 gmh inp dir) eqn:Et1;simpl in *.
+    + inv H. eapply IHHt1 in Et1;eauto. now rewrite Et1.
+    + eapply IHHt1 in Et1;eauto. rewrite Et1. simpl. eapply IHHt2;eauto.
+  - destruct (tree_res' t1 gmh inp dir) eqn:Et1;simpl in *.
+    + inv H.
+    + eapply IHHt1 in Et1;eauto. rewrite Et1. simpl. eapply IHHt2;eauto.
+  - eapply IHHt;eauto. now apply hst_erase_reset. 
+  - eapply IHHt;eauto. now apply hst_erase_reset.  
+  - unfold greedy_choice in CHOICE. destruct greedy.
+    + (* greedy = true *) 
+      subst;cbn in *. 
+      destruct (tree_res' titer (GroupHistory.reset (idx inp) (def_groups r1) gmh) inp dir) eqn:E1.
+      * simpl in H. rewrite <- E1 in H.
+        eapply IHHt1 in H;eauto.
+        now rewrite H.
+      * simpl in H. eapply IHHt1 in E1;eauto.
+        eapply IHHt2 in H;auto.
+        now rewrite E1,H.
+    + (* greedy = false *)
+      subst;cbn in *.
+      destruct (tree_res' tskip gmh inp dir) eqn:E2.
+      * simpl in H. rewrite <- E2 in H. eapply IHHt2 in H;eauto. 
+        now rewrite H.
+      * simpl in H. 
+        eapply IHHt2 in E2;eauto.
+        eapply IHHt1 in H;eauto.
+        now rewrite E2,H.
+  - unfold greedy_choice in CHOICE. destruct greedy.
+    + (* greedy = true *) 
+      subst;cbn in *. 
+      destruct (tree_res' titer (GroupHistory.reset (idx inp) (def_groups r1) gmh) inp dir) eqn:E1.
+      * simpl in H. inv H.
+      * simpl in H. eapply IHHt1 in E1;eauto.
+        eapply IHHt2 in H;eauto.
+        now rewrite E1,H. 
+    + (* greedy = false *)
+      subst;cbn in *.
+      destruct (tree_res' tskip gmh inp dir) eqn:E2.
+      * inv H.
+      * simpl in H. 
+        eapply IHHt2 in E2;eauto.
+        eapply IHHt1 in H;eauto.
+        now rewrite E2,H.
+  - eapply IHHt;eauto. now apply hst_erase_open. 
+  - eapply IHHt;eauto. now apply hst_erase_open.
+  - unfold lk_result in RES_LK.   destruct (positivity lk) eqn:Ep.
+    + destruct (tree_res' treelk gmh inp (lk_dir lk)) eqn:Elk.
+      *  destruct p. 
+        eapply IHHt1 in Elk;eauto. rewrite Elk in RES_LK. inv RES_LK. eapply IHHt2 in H;eauto.
+        now rewrite Elk,H.
+      * inv H.
+    + destruct (tree_res' treelk gmh inp (lk_dir lk)) eqn:Elk.
+      * inv H.
+      * eapply IHHt1 in Elk;eauto. rewrite Elk in RES_LK. inv RES_LK. eapply IHHt2 in H;eauto.
+        now rewrite Elk,H.    
+  - unfold lk_result in RES_LK.   destruct (positivity lk) eqn:Ep.
+    + destruct (tree_res' treelk gmh inp (lk_dir lk)) eqn:Elk.
+      *  destruct p. 
+        eapply IHHt1 in Elk;eauto. rewrite Elk in RES_LK. inv RES_LK. eapply IHHt2 in H;eauto.
+        now rewrite Elk,H.
+      * eapply IHHt1 in Elk;eauto. now rewrite Elk.
+    + destruct (tree_res' treelk gmh inp (lk_dir lk)) eqn:Elk.
+      * destruct p. eapply IHHt1 in Elk;eauto. now rewrite Elk. 
+      * eapply IHHt1 in Elk;eauto. rewrite Elk in RES_LK. inv RES_LK. eapply IHHt2 in H;eauto.
+        now rewrite Elk,H.    
+  - apply read_backref_success_advance in READ_BACKREF. rewrite READ_BACKREF in *.
+    eapply IHHt;eauto.
+  - apply read_backref_success_advance in READ_BACKREF. rewrite READ_BACKREF in *.
+    eapply IHHt;eauto.
+  Unshelve. all:eauto.
+  Qed.
+
+
   Inductive has_no_0_grp:  regex -> Prop :=
     | ng0_eps : has_no_0_grp Epsilon 
     | ng0_chr : forall cd, 
@@ -418,60 +514,40 @@ Section BigProof.
   all: inv H0;inv H1. all:try inv H. 
   Qed.
 
-  (* Lemma put_egg_in_basket : forall r inp gm ,
-  is_tree rer [Areg r;Aclose 0] inp gm forward Match ->
-  matchall_res t gm inp forward = [] *)
 
-  Lemma notrm : forall inp gm dir l, 
-  ~ (is_tree rer (l++[Aclose 0]) inp gm dir Match).
-  Proof.
-  induction l.
-  - simpl. intro H. inv H.
-  - simpl. intro H. inv H.
-    + apply IHl. assumption.
-    + destruct dir;simpl in CONT.   
-  Admitted. 
-  
-  Lemma simple_result: forall t r inp, 
-  is_tree rer [Areg r;Aclose 0] inp GroupMap.empty forward t ->
-  has_no_0_grp r ->
-  hd_fst (matchall_res t GroupMap.empty inp forward) (first_leaf t inp).
-  Proof.
-  Admitted.
 
-  (* Lemma same_tree : forall r l t1 t2 inp gm, 
-  is_tree rer [r] inp gm forward t1 ->
-  is_tree rer (r::l) inp gm forward t2 -> 
-   *)
+  Definition idx_t_inp inp  : option (list (nat * group_map)) -> option (list leaf) := 
+    map_opt (fun '(idx,gm) => (advance_input_n inp idx forward, gm)).
 
-  (* Lemma matchall_res_spec_inside_r : 
-  forall r inp  t t_mod l, 
+  Definition matchall_res t inp : option (list leaf) := 
+  match tree_res' t GroupHistory.empty inp forward with 
+    | Some (_,gh) => idx_t_inp inp (extract_groups gh)
+    | None => None 
+  end.
+
+  Definition matchall_first_leaf t inp := match matchall_res t inp with 
+    | Some l => l 
+    | None => []
+  end .
+
+  Lemma simple_lemma: 
+  forall r inp inp' t gm l, 
   is_tree rer [Areg (parenthesize r)] inp GroupMap.empty forward t ->
-  is_tree rer ((Areg (parenthesize r))::l) inp GroupMap.empty forward t_mod ->
-  hd_fst (matchall_res t_mod GroupMap.empty inp forward) (first_leaf t inp).
+  first_leaf t inp = Some (inp', gm) ->
+  stsf inp' inp -> 
+  matchall_res t inp  = Some l -> 
+  l = [(inp',gm)].
   Proof.
-  intros . inv H. inv H0. 
-  remember ([Areg r;Aclose 0]) as acts.
-  remember (GroupMap.open (idx inp) 0 GroupMap.empty) as gmm.
-
-
-
-
-
-  generalize dependent inp.
-  (* induction treecont in l,treecont0|-*;intros;inv TREECONT;try inv ISTREE;simpl in*. *)
-
-
-
-  induction r in l,treecont,treecont0|-*;intros ;inv TREECONT;inv TREECONT0;simpl;cbn;try congruence.
-  - inv ISTREE. inv ISTREE0. inv TREECONT. simpl. admit. (* TODO : condition on result in l*)
-  - inv TREECONT1. inv TREECONT. inv TREECONT0. rewrite READ0 in READ. inv READ. 
-    admit. (* idem *)
-  - apply hd_opt_seql. split;eauto.
-  - simpl in *.   admit.
-  - simpl in *. 
+  intros r inp inp' t gm l Ht Hl Hst Hr.
+  unfold matchall_res in *. 
+  destruct (tree_res' t GroupHistory.empty inp forward) eqn:Et;inv Hr.
+  destruct p. 
+  eapply history_erasure_correct in Et;eauto.
+  simpl in Et. unfold first_leaf in Hl. rewrite Hl in Et. inv Et.
+  unfold idx_t_inp in H0. 
   Admitted. 
- *)
+
+
   Lemma helper: 
   forall r inp inp' t t_mod gm l t2, 
   is_tree rer [Areg (parenthesize r)] inp GroupMap.empty forward t ->
@@ -480,7 +556,7 @@ Section BigProof.
   stsf inp' inp -> 
   is_tree rer l inp' GroupMap.empty forward t2 ->
   (exists res, In res (tree_leaves t2 GroupMap.empty inp' forward)) -> 
-  matchall_res t_mod GroupMap.empty inp forward = Some ((inp',gm)::matchall_first_leaf t2 inp').
+  matchall_res t_mod inp = cons_opt (inp',gm) (matchall_res t2 inp').
   Proof.
   (* intros.
   assert (hd_fst (matchall_res t_mod GroupMap.empty inp forward)  (first_leaf t inp)) as Hr. {
@@ -510,7 +586,7 @@ Section BigProof.
   is_tree rer [Areg (transform_regex r)] inp' GroupMap.empty forward t2 ->
   matchall_first_leaf t_mod inp = (inp', gm) :: matchall_first_leaf t2 inp'.
   Proof.
-  unfold matchall_first_leaf.
+  (* unfold matchall_first_leaf.
   intros.
   inv H0. inv CONT. inv SKIP. inv CONT. inv CONT0. simpl in *. inv ISTREE0. simpl in *. 
   rewrite grp_empty in *. 
@@ -523,7 +599,7 @@ Areg negative_all; Areg (r_or_nil r)] inp' GroupMap.empty forward.
   rewrite Hr.
   simpl. f_equal. unfold matchall_first_leaf. 
   (* now : need to show that the transformed regex is invariant by 
-    translation along a split point (w.r.t the result extracted) *)
+    translation along a split point (w.r.t the result extracted) *) *)
   Admitted.
 
   (* Returns the beginning of a match *)
@@ -586,7 +662,7 @@ Areg negative_all; Areg (r_or_nil r)] inp' GroupMap.empty forward.
   Proof.
   intros. 
   unfold matchall_first_leaf. 
-  destruct (matchall_res t_mod GroupMap.empty inp forward) eqn:Em;auto.
+  destruct (matchall_res t_mod inp) eqn:Em;auto.
   (* proof idea : all matches in l are also a match of r  either at inp or at 
   a suffix of it (lemma correct_matches).  Here, no case is possible.  *)
 

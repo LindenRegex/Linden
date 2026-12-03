@@ -117,43 +117,43 @@ End GroupMap.
 
 Definition group_map : Type := GroupMap.t.
 
+
+ Definition map_opt {A B} (f : A -> B) l := match l with 
+    | None => None
+    | Some l => Some (List.map f l) 
+    end.
+
+  Definition cons_opt {A} (x:A) l := match l with 
+    | Some (q) => Some (x::q) 
+    | _ => None 
+  end.
+
+
 (** ** Group Maps with history *)
 
 Module GroupHistory.
 
-  Inductive simpleacts := _Open (idx: nat) | _Close (idx: nat) | _Reset (idx: nat).
+  Inductive simpleacts := _Open (idx: nat) (gid: group_id) | _Close (idx: nat) (gid : group_id) | _Reset (idx: nat) (gidl: group_set).
 
   Definition hst := list simpleacts.
 
   Instance hst_EqDec : EqDec.type hst := {eq_dec := ltac:(repeat decide equality)}.
 
-  Definition t := MapS.t hst.
+  Definition t := hst.
 
-  Definition empty : t := MapS.empty hst.
+  Definition empty : t := [].
 
-  Definition find : group_id -> t -> option hst := MapS.find (elt := hst).
-
-  Definition add: group_id -> hst -> t -> t := MapS.add (elt := hst).
-
-  Definition add_opt (x: simpleacts) (gid: group_id) (gm : t) := 
-    match find gid gm with 
-      | Some l => add gid (x::l) gm 
-      | None => add gid [x] gm 
-    end.
   Section ops.
     Variable currIdx : nat. (* The current index in the string being matched *)
 
-    Definition open : group_id -> t -> t :=
-      add_opt (_Open currIdx).
+    Definition open (gid: group_id) (gh:t) : t :=
+      (_Open currIdx gid)::gh.
 
-    Definition close (gid : group_id) (gm : t) : t :=
-      match find gid gm with
-      | Some l => MapS.add gid ((_Close currIdx)::l) gm
-      | None => gm
-      end.
+    Definition close (gid : group_id) (gh : t) : t :=
+      (_Close currIdx gid)::gh.
 
-    Definition reset : group_set -> t -> t :=
-      List.fold_left (fun s gid => add_opt (_Reset currIdx) gid s).
+    Definition reset (gidl : group_set) (gh:t) : t :=
+      (_Reset currIdx gidl)::gh.
 
     Definition update (op : groupaction) : t -> t :=
       match op with
@@ -164,44 +164,83 @@ Module GroupHistory.
   End ops.
 
   Definition eqb: t -> t -> bool :=
-    MapS.equal EqDec.eqb.
-
-  Lemma eqb_eq t0 t1: eqb t0 t1 = true <-> t0 = t1.
-  Proof. apply MapS.equal_eq, EqDec.inversion_true. Qed.
-
-  #[refine] Instance EqDec_t: EqDec t :=
-    { eq_dec t1 t2 := match eqb t1 t2 as b return eqb t1 t2 = b -> _ with
-                     | true => fun Heq => left _
-                     | false => fun Hneq => right _
-                     end eq_refl }.
-  Proof.
-    - apply eqb_eq; assumption.
-    - rewrite <- eqb_eq. congruence.
-  Qed.
-
-  (* MapsTo, In *)
-  Definition MapsTo := MapS.MapsTo (elt := hst).
-  Definition In := MapS.In (elt := hst).
+    EqDec.eqb.
 
   (** Translation functions. *)
 
-  (** From history to ranges:  *)
-  Fixpoint flatten (l: hst) : option GroupMap.range := 
-    match l with 
-    | [] => None 
-    | (_Open i)::q => Some (GroupMap.Range i None)
-    | (_Close j)::q => match flatten q with 
-                        | None => None 
-                        | Some (GroupMap.Range i _) => Some (GroupMap.Range i (Some j))end 
-    | (_Reset _)::q => None 
-    end.
+  (** From history to groupmaps:  *)
+  Fixpoint hst_erase (l: t) : group_map := match l with 
+    | [] => GroupMap.empty 
+    | (_Open idx gid)::q => GroupMap.open idx gid (hst_erase q)
+    | (_Close idx gid)::q => GroupMap.close idx gid (hst_erase q)
+    | (_Reset idx gidl)::q => GroupMap.reset gidl (hst_erase q) 
+  end.
 
-  Definition map_op (f: option hst -> option GroupMap.range) gm := MapS.map2 (elt := hst) (elt'' := GroupMap.range) (fun _ => f) gm gm.
+ 
+  Fixpoint splitter (gid:group_id) (inside:bool) (gm: group_map) (l:t) : option (list (nat * group_map)) := 
+    match l with 
+      | [] => Some []
+      | x::q => match x with 
+                      | _Open idx gid'=> if inside then 
+                                if gid =? gid' then 
+                                  None 
+                                else 
+                                  splitter gid  true (GroupMap.open idx gid' gm) q
+                               else 
+                                if gid =? gid' then 
+                                  splitter gid  true (GroupMap.open idx gid' gm) q
+                                else 
+                                  splitter gid  false gm q 
+                      | _Close idx gid' => if inside then 
+                                  if gid =? gid' then 
+                                    cons_opt (idx,GroupMap.close idx gid' gm) (splitter gid false GroupMap.empty q)
+                                  else 
+                                    splitter gid  true (GroupMap.close idx gid' gm) q
+                                else 
+                                  if gid =? gid' then 
+                                    None 
+                                  else 
+                                    splitter gid  false GroupMap.empty q 
+                        | _Reset idx gidl => if inside then splitter gid inside (GroupMap.reset gidl gm) q
+                                else splitter gid inside gm q
+        (* TODO : are there interactions with the reset ?? *)
+        end
+    end
+  .
+
+
+  (** the history of a given group *)
+  Definition g_hst (gid: group_id) (l:t) : option (list (nat * group_map)) := 
+    splitter gid false GroupMap.empty l.
+
 
 End GroupHistory.
 
 Definition group_hst : Type := GroupHistory.t.
 
-Definition hst_erase (gm:group_hst) : group_map := 
-  GroupHistory.map_op (fun x => match x with None => None | Some x => GroupHistory.flatten x end) gm.
+Definition hst_erase : group_hst -> group_map := 
+    GroupHistory.hst_erase.
 
+Lemma hst_erase_close : forall i gid gm gmh,
+gm = hst_erase gmh -> 
+GroupMap.close i gid gm = hst_erase (GroupHistory.close i gid gmh).
+Proof.
+intros;now subst.
+Qed.
+
+Lemma hst_erase_reset: forall gidl gm i gmh,
+gm = hst_erase gmh -> 
+GroupMap.reset gidl gm = hst_erase (GroupHistory.reset i gidl gmh).
+Proof.
+  intros. now subst.
+Qed.
+
+Lemma hst_erase_open: forall i gid gm gmh,
+  gm = hst_erase gmh -> 
+  GroupMap.open i gid gm = hst_erase (GroupHistory.open i gid gmh).
+Proof.
+  intros.
+  now subst.
+Qed.
+
+Definition extract_groups : group_hst -> option( list (nat * group_map)) := GroupHistory.g_hst 0.
