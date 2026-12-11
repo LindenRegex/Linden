@@ -249,7 +249,7 @@ Inductive next_loop_rel (c:code) (i:input) : ldfa_nextloop_state -> ldfa_nextloo
   (CONSUME_PC: get_pc c (fst pc) = Some (Consume cd))
   (CAN_READ_CHAR: check_read rer cd i forward = CanRead)
   (* have to pass current n as the "out" since it's shared between current threads *)
-  (EPSI: clos_refl_trans _ (epsilon_loop_rel c) (LDFA_Eps_Running i n ([next_step pc])) (LDFA_Eps_Done out)),
+  (EPSI: clos_refl_trans _ (epsilon_loop_rel c) (LDFA_Eps_Running i n ([(fst pc + 1, CanExit)])) (LDFA_Eps_Done out)),
     next_loop_rel c i (LDFA_Next_Running n (pc :: pcs)) (LDFA_Next_Running (out) pcs)
 | nlr_noconsume : forall n pc pcs cd (* if we can't read, we skip *)
   (CONSUME_PC: get_pc c (fst pc) = Some (Consume cd))
@@ -703,6 +703,7 @@ Proof.
   apply possible_all; auto.
 Qed.
 
+(* somehow i'm not using this lemma??? *)
 Lemma eps_step_wf:
   forall code inp out1 out2 curr tail new_wq new_st i
   (STEP: epsilon_loop_rel code (LDFA_Eps_Running inp out1 (curr :: tail)) (LDFA_Eps_Running inp out2 (new_wq ++ tail)))
@@ -917,7 +918,7 @@ Proof.
   exists (next_measure s2); subst;
   unfold get_next, get_currpcs, in_range, next_measure in *.
   all: split; [constructor | ]; repeat simpl_length; repeat solver.
-  all: remember (LDFA_Eps_Running inp n [next_step pc]) as s1.
+  all: remember (LDFA_Eps_Running inp n [(fst pc + 1, CanExit)]) as s1.
   all: assert (EPS_INV1: ldfa_eps_inv code s1 (eps_measure code s1)) by
   (
     constructor; subst; unfold get_out, get_wq, in_range, next_step; auto;
@@ -975,10 +976,10 @@ Proof.
     | H : _ |- _ => eexists; eapply nlr_skip; eauto; unfold is_nextloop_skip; rewrite CURR_PC; reflexivity
     end.
     2: { eexists; eapply nlr_noconsume; eauto. }
-    assert (EPSI: exists out, clos_refl_trans _ (epsilon_loop_rel c) (LDFA_Eps_Running inp next ([next_step i])) (LDFA_Eps_Done out)). 
+    assert (EPSI: exists out, clos_refl_trans _ (epsilon_loop_rel c) (LDFA_Eps_Running inp next ([(fst i + 1, CanExit)])) (LDFA_Eps_Done out)). 
     { 
       inversion NEXT_INV; subst st.
-      assert (EPS_INV: ldfa_eps_inv c (LDFA_Eps_Running inp next [next_step i]) (eps_measure c (LDFA_Eps_Running inp next [next_step i]))).
+      assert (EPS_INV: ldfa_eps_inv c (LDFA_Eps_Running inp next [(fst i + 1, CanExit)]) (eps_measure c (LDFA_Eps_Running inp next [(fst i + 1, CanExit)]))).
       { 
         constructor; unfold get_out, in_range, get_next, get_currpcs, get_wq, code_wf in *; simpl in *; auto.
         constructor; auto; subst.
@@ -1034,7 +1035,8 @@ Definition ldfa_cache_inv (c:code) (ttab: transition_table) : Prop :=
     in_range c next /\ NoDup next.
 
 Create HintDb ldfa.
-Hint Unfold in_range get_currpcs get_next get_cache ldfa_cache_inv get_curr get_trans get_out get_wq ldfa_cache_inv add_trans : ldfa.
+Hint Unfold in_range get_currpcs get_next get_cache ldfa_cache_inv 
+  get_curr get_trans get_out get_wq ldfa_cache_inv add_trans : ldfa.
 Hint Resolve NoDup_nil (* empty_trans *) : ldfa.
 
 Inductive ldfa_inv (c:code): ldfa_state -> nat -> Prop :=
@@ -1087,6 +1089,7 @@ Qed.
 
 (* 	if advance input = some
     then exists next_char 
+    TODO should be in char ?
 *)
 Lemma advance_next_char: forall i next_i
   (ADVANCE: advance_input i forward = Some next_i),
@@ -1148,6 +1151,28 @@ Proof.
   econstructor; eauto.
 Qed.
 
+Lemma ldfa_inv_measure:
+  forall c s m,
+    ldfa_inv c s m -> ldfa_inv c s (ldfa_measure s).
+Proof. intros. replace m with (ldfa_measure s) in * by (inversion H; auto); auto. Qed.
+
+Theorem ldfa_result_inv:
+  forall c s1 s2 m,
+  code_wf c (size c) ->
+  clos_refl_trans _ (ldfa_loop_rel c) s1 s2 ->
+  ldfa_inv c s1 m -> 
+  ldfa_inv c s2 (ldfa_measure s2).
+Proof.
+  intros c s1 s2 m WF STAR INV.
+  apply ldfa_inv_measure in INV; clear m.
+  revert INV.
+  induction STAR as [x y STEP | x | x y z H1 IH1 H2 IH2]; intros INV.
+  - destruct (ldfa_decreases c x y _ WF STEP INV) as [m2 [INV2 _]].
+    apply ldfa_inv_measure in INV2. exact INV2.
+  - exact INV.
+  - apply IH2. apply IH1. exact INV.
+Qed.
+
 Theorem ldfa_initial_measure:
   forall inp r init_st,
     pike_regex r ->
@@ -1196,7 +1221,7 @@ End LazyDFA.
 From Linden Require Import Inst Semantics.Examples.
 From Warblre Require Import Inst.
 Require Import Stdlib.Strings.Ascii Stdlib.Strings.String.
-Open Scope string_scope.
+Open Scope string_scope. 
 
 Section Example.
   Definition a : Character.type := $ "a".

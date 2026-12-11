@@ -89,7 +89,7 @@ Definition ldfa_next_step (c: code) (inp:input) (st: ldfa_nextloop_state) : ldfa
       | Some (Consume cd) =>
         match (check_read rer cd inp forward) with
         | CanRead => 
-          match ldfa_epsilon_loop c (LDFA_Eps_Running inp n ([next_step pc])) (ldfa_eps_fuel c) with
+          match ldfa_epsilon_loop c (LDFA_Eps_Running inp n ([(fst pc + 1, CanExit)])) (ldfa_eps_fuel c) with
           | LDFA_Eps_Done out => (LDFA_Next_Running (out) pcs) (* nlr_consume *)
           | _ => NextDead (* shouldnt happen *) 
           end
@@ -139,7 +139,7 @@ Definition ldfa_next_loop (c:code) (inp:input) (st:ldfa_nextloop_state) : ldfa_n
 
 Definition LdfaDead : ldfa_state := (LDFA_final None).
 
-Definition ldfa_main_step (c: code) (inp:input) (st: ldfa_state) : ldfa_state :=
+Definition ldfa_main_step (c: code) (st: ldfa_state) : ldfa_state :=
   match st with
   | LDFA_final _ => st
   | LDFA curr inp ttab best => 
@@ -167,14 +167,14 @@ Definition ldfa_main_step (c: code) (inp:input) (st: ldfa_state) : ldfa_state :=
     end
   end.
 
-Fixpoint ldfa_main_loop (c:code) (inp:input) (st:ldfa_state) (fuel:nat) : ldfa_state :=
+Fixpoint ldfa_main_loop (c:code) (st:ldfa_state) (fuel:nat) : ldfa_state :=
   match st with
   | LDFA_final _ => st
   | _ =>
     match fuel with
     | 0 => st
     | S fuel =>
-      ldfa_main_loop c inp (ldfa_main_step c inp st) fuel
+      ldfa_main_loop c (ldfa_main_step c st) fuel
     end
   end.
 
@@ -238,7 +238,7 @@ Definition lazydfa_match (r:regex) (inp:input) : matchres :=
   let code := compilation r in
   let fuel := inpsize inp in
   let init_st := initial_ldfa_state code inp in
-  getres (ldfa_main_loop code inp init_st fuel).
+  getres (ldfa_main_loop code init_st fuel).
 
 (** * Smallstep correspondence  *)
 
@@ -487,11 +487,11 @@ Lemma next_eps_inv:
   (WF: code_wf c (size c))
   (GETCURRCONSUME: get_pc c (fst i) = Some (Consume c0))
   (NEXT_INV: ldfa_next_inv c (LDFA_Next_Running next (i :: d)) (next_measure (LDFA_Next_Running next (i :: d)))),
-    ldfa_eps_inv c (LDFA_Eps_Running inp next [next_step i]) (eps_measure c (LDFA_Eps_Running inp next [next_step i])).
+    ldfa_eps_inv c (LDFA_Eps_Running inp next [(fst i + 1, CanExit)]) (eps_measure c (LDFA_Eps_Running inp next [(fst i + 1, CanExit)])).
 Proof.
   intros.
   inversion NEXT_INV.
-  constructor; subst; unfold get_out, get_wq, in_range, next_step in *; auto;
+  constructor; subst; unfold get_out, get_wq, in_range in *; auto;
   assert (In (fst i + 1) (next_pcs (fst i) (Consume c0)))
     by (unfold next_pcs; constructor; lia);
   constructor; auto;
@@ -510,9 +510,9 @@ Proof.
   4: right; constructor.
   all: left.
   - (* contradiction *) 
-    assert (EPS_INV: ldfa_eps_inv c (LDFA_Eps_Running inp next [next_step i]) (eps_measure c (LDFA_Eps_Running inp next [next_step i])))
+    assert (EPS_INV: ldfa_eps_inv c (LDFA_Eps_Running inp next [(fst i + 1, CanExit)]) (eps_measure c (LDFA_Eps_Running inp next [(fst i + 1, CanExit)])))
     by (apply (next_eps_inv c inp _ _ _ _ WF H2 INV)).
-    assert (LENWQ: length [next_step i] <= 1) by auto.
+    assert (LENWQ: length [(fst i + 1, CanExit)] <= 1) by auto.
     pose proof (eps_validstart_terminates _ _ WF EPS_INV LENWQ) as [out' loop].
     congruence.
   - eapply nlr_consume; eauto. apply clos_rt1n_rt. eapply eps_loop_trc; eauto.
@@ -542,9 +542,9 @@ Proof.
   2: constructor; repeat solver.
   destruct b; try solve [constructor; repeat solver].
   destruct (check_read rer c0 inp forward); try solve [constructor; repeat solver].
-  assert (EPSINV: ldfa_eps_inv c (LDFA_Eps_Running inp next [next_step i]) (eps_measure c (LDFA_Eps_Running inp next [next_step i])))
+  assert (EPSINV: ldfa_eps_inv c (LDFA_Eps_Running inp next [(fst i + 1, CanExit)]) (eps_measure c (LDFA_Eps_Running inp next [(fst i + 1, CanExit)])))
   by apply (next_eps_inv c inp _ _ _ _ WF GETCURR H). 
-  assert (length [next_step i] <= 1) as LEN by auto.
+  assert (length [(fst i + 1, CanExit)] <= 1) as LEN by auto.
   pose proof (eps_validstart_terminates _ _  WF EPSINV LEN) as [res EPSLOOP].
   pose proof (eps_funcloop_inv _ _ _ _ WF EPSINV EPSLOOP) as RESINV.
   inversion RESINV; subst.
@@ -687,10 +687,10 @@ Proof.
 Qed.
 
 Theorem main_func_step_correct:
-  forall c inp s1 s2
+  forall c s1 s2
   (WF: code_wf c (size c))
   (INV: ldfa_inv c s1 (ldfa_measure s1)),
-    ldfa_main_step c inp s1 = s2 ->
+    ldfa_main_step c s1 = s2 ->
     ldfa_loop_rel rer c s1 s2 \/ final_state s1.
 Proof.
   unfold ldfa_main_step. intros.
@@ -701,12 +701,12 @@ Proof.
   - eapply ldfalr_cached_nomatch; eauto.
   - (* contradiction *) 
     pose proof (main_next_inv _ _ _ _ _ WF INV) as NEXT_INV.
-    pose proof (next_valid_terminates _ inp0 _ WF NEXT_INV) as [out [fm NEXTLOOP]].
+    pose proof (next_valid_terminates _ inp _ WF NEXT_INV) as [out [fm NEXTLOOP]].
     unfold next_measure in *.
     congruence.
   - eapply ldfalr_new_match; eauto. apply clos_rt1n_rt; eapply next_loop_trc; eauto. eapply main_next_inv; eauto. 
   - eapply ldfalr_new_nomatch; eauto. apply clos_rt1n_rt; eapply next_loop_trc; eauto; eapply main_next_inv; eauto.
-  - destruct (advance_next_char inp0 i H1) as [ch h]; congruence.
+  - destruct (advance_next_char inp i H1) as [ch h]; congruence.
 Qed.
 
 Corollary main_func_step_not_final:
@@ -714,30 +714,30 @@ Corollary main_func_step_not_final:
   (H1: s1 = (LDFA curr i ttab best))
   (WF: code_wf c (size c))
   (INV: ldfa_inv c s1 (ldfa_measure s1)),
-    ldfa_loop_rel rer c s1 (ldfa_main_step c i s1).
+    ldfa_loop_rel rer c s1 (ldfa_main_step c s1).
 Proof.
-  intros. specialize (main_func_step_correct c i s1 _ WF INV (@eq_refl _ _)).
+  intros. specialize (main_func_step_correct c s1 _ WF INV (@eq_refl _ _)).
   intros [H|H]; auto. subst; inversion H.
 Qed.
 
 Lemma func_main_inv:
-  forall c inp s1
+  forall c s1
   (WF: code_wf c (size c))
   (INV1: ldfa_inv c s1 (ldfa_measure s1)),
-    ldfa_inv c (ldfa_main_step c inp s1) (ldfa_measure (ldfa_main_step c inp s1)).
+    ldfa_inv c (ldfa_main_step c s1) (ldfa_measure (ldfa_main_step c s1)).
 Proof.
   intros. inversion INV1; subst.
   destruct s1; unfold get_cache, get_curr, ldfa_main_step in *; auto.
-  destruct (advance_input inp0 forward) eqn:H_ADV. 
+  destruct (advance_input inp forward) eqn:H_ADV. 
   2: {
     destruct (dfa_state_hasmatch c curr); constructor; repeat solver. 
   }
-  destruct (next_char inp0) eqn:H_CHAR.
+  destruct (next_char inp) eqn:H_CHAR.
   2: pose proof (advance_next_char _ _ H_ADV) as [ch h]; congruence.
   destruct (get_trans ttab curr t) eqn:H_TRANS.
   - destruct p; destruct b; constructor; repeat solver.
   - pose proof (main_next_inv _ _ _ _ _ WF INV1) as NEXT_INV.
-    pose proof (next_valid_terminates _ inp0 _ WF NEXT_INV) as [out [fm NEXTTERM]].
+    pose proof (next_valid_terminates _ inp _ WF NEXT_INV) as [out [fm NEXTTERM]].
     unfold next_measure in NEXTTERM; rewrite NEXTTERM.
     pose proof (next_funcloop_inv _ _ _ _ _ WF NEXT_INV NEXTTERM) as NEXT_INV_DONE.
     inversion NEXT_INV_DONE; subst.
@@ -745,25 +745,25 @@ Proof.
 Qed.
 
 Theorem main_loop_trc:
-  forall c inp s1 s2 fuel
+  forall c s1 s2 fuel
   (WF: code_wf c (size c))
   (INV: ldfa_inv c s1 (ldfa_measure s1)),
-    ldfa_main_loop c inp s1 fuel = s2 ->
+    ldfa_main_loop c s1 fuel = s2 ->
     clos_refl_trans_1n _ (ldfa_loop_rel rer c) s1 s2.
 Proof.
   intros.
   generalize dependent s1. induction fuel; intros; simpl in H.
   { destruct s1; inversion H. constructor. constructor. }
   match_destr; subst.
-  - econstructor; eauto. eapply main_func_step_not_final with (i:=inp0); eauto. apply IHfuel; auto. apply func_main_inv; auto.
+  - econstructor; eauto. eapply main_func_step_not_final with (i:=inp); eauto. apply IHfuel; auto. apply func_main_inv; auto.
   - constructor.
 Qed.
 
 Theorem main_loop_steps:
-  forall c inp st1 fuel st2
+  forall c st1 fuel st2
   (WF: code_wf c (size c))
   (INV: ldfa_inv c st1 (ldfa_measure st1)),
-    ldfa_main_loop c inp st1 fuel = st2 ->
+    ldfa_main_loop c st1 fuel = st2 ->
     steps (ldfa_loop_rel rer c) st1 fuel st2.
 Proof.
   intros.
@@ -775,11 +775,11 @@ Proof.
 Qed.
 
 Lemma main_step_loop:
-  forall c inp s1 s2 fuel
+  forall c s1 s2 fuel
   (WF: code_wf c (size c))
   (INV: ldfa_inv c s1 (ldfa_measure s1)),
     ldfa_loop_rel rer c s1 s2 ->
-    ldfa_main_loop c inp s1 (S fuel) = ldfa_main_loop c inp s2 fuel.
+    ldfa_main_loop c s1 (S fuel) = ldfa_main_loop c s2 fuel.
 Proof.
   intros. destruct H; try solve [simpl in *;
     try now rewrite ?EOI, ?HAS_MATCH, ?NO_MATCH, ?NEXT_CHAR, ?CACHED_TRANS, ?ADVANCE].
@@ -792,11 +792,11 @@ Proof.
 Qed.
 
 Theorem main_steps_loop:
-  forall c inp s1 s2 fuel
+  forall c s1 s2 fuel
   (WF: code_wf c (size c))
   (INV: ldfa_inv c s1 (ldfa_measure s1)),
     steps (ldfa_loop_rel rer c) s1 fuel (LDFA_final s2) ->
-    ldfa_main_loop c inp s1 fuel = (LDFA_final s2).
+    ldfa_main_loop c s1 fuel = (LDFA_final s2).
 Proof.
   intros. remember (LDFA_final s2) as result.
   induction H; subst.
@@ -805,19 +805,19 @@ Proof.
     2: { inversion STEP. }
     erewrite main_step_loop; eauto.
     apply IHsteps; auto.
-    remember (LDFA curr inp0 ttab best) as x.
-    pose proof (func_main_inv c inp _ WF INV) as YINV.
-    replace y with (ldfa_main_step c inp x) in *; auto.
+    remember (LDFA curr inp ttab best) as x.
+    pose proof (func_main_inv c _ WF INV) as YINV.
+    replace y with (ldfa_main_step c x) in *; auto.
     pose proof (main_func_step_not_final _ _ _ _ _ _ Heqx WF INV).
     pose proof (ldfa_deterministic _ _ _ _ _ STEP H0).
     auto.
 Qed.
 
 Theorem main_funcloop_inv:
-  forall c inp st fuel st'
+  forall c st fuel st'
   (WF: code_wf c (size c))
   (INV: ldfa_inv c st (ldfa_measure st))
-  (LOOP: ldfa_main_loop c inp st fuel = st'),
+  (LOOP: ldfa_main_loop c st fuel = st'),
     ldfa_inv c st' (ldfa_measure st').
 Proof.
   intros.
@@ -873,7 +873,7 @@ Proof.
   remember (initial_ldfa_state (compilation r) inp) as init_st.
   pose proof (SUBSET) as SUBSET'.
   eapply ldfa_complexity with (rer:=rer) (disj:=disj) (r:=r) (inp:=inp) in SUBSET as [result STEPS]; eauto.
-  exists result ; apply main_steps_loop with (inp:=inp) in STEPS. rewrite STEPS; auto. apply compiled_wf.
+  exists result ; apply main_steps_loop in STEPS. rewrite STEPS; auto. apply compiled_wf.
   pose proof (ldfa_initial_measure _ _ _ _ SUBSET' INIT).
   enough ((inpsize inp) = (ldfa_measure init_st)). rewrite <- H0; auto.
   rewrite Heqinit_st. unfold ldfa_measure, initial_ldfa_state.
@@ -883,3 +883,50 @@ Proof.
 Qed.
 
 End FunctionalLazyDFA.
+
+
+(* example *)
+From Linden Require Import Inst Semantics.Examples.
+From Warblre Require Import Inst.
+Require Import Stdlib.Strings.Ascii Stdlib.Strings.String.
+Open Scope string_scope. 
+
+Section Example.
+
+  Definition a : Character.type := $ "a".
+  Definition b : Character.type := $ "b".
+  Example a_char : regex := Regex.Character (CdSingle a).
+  Example b_char : regex := Regex.Character (CdSingle b).
+
+  Example ab_regex: regex :=
+    Sequence
+      (Disjunction(a_char)(a_char))
+      (b_char).
+
+  Example ab_input: input := Input [a;b] [].
+  Example b_a_input: input := Input [b] [a].
+  Example end_input: input := Input [] [b;a].
+
+  Example ab_code: code := @compilation _ (rer_of ab_regex) (nopeeking _) ab_regex.
+
+  Compute lazydfa_match (rer_of ab_regex) ab_regex ab_input.
+  
+  Example paper_regex : regex := Sequence (Group 1 (Disjunction (greedy_star a_char) a_char)) b_char.
+
+  Compute lazydfa_match (rer_of paper_regex) paper_regex ab_input.
+
+  Example nq_regex: regex :=
+    greedy_star(Sequence
+                  (Disjunction(a_char)(Epsilon))
+                  (Disjunction(Epsilon)(b_char))).
+
+  Compute lazydfa_match (rer_of nq_regex) nq_regex ab_input.                                                                                                                                                                                                                                                                                           
+
+  Example nq_bytecode := [Fork NoPeek 1 10; BeginLoop; ResetRegs []; Fork NoPeek 4 6; Consume (CdSingle a); Jmp 6; Fork NoPeek 7 8; Jmp 9; Consume (CdSingle b); EndLoop 0; Accept].
+
+  Lemma compile_nq: @compilation _ (rer_of nq_regex) (nopeeking _) nq_regex = nq_bytecode.
+  Proof. auto. Qed.
+
+  Lemma nullable_quant:
+    lazydfa_match (rer_of nq_regex) nq_regex ab_input = Finished (Some (Input [] [b;a])).
+  Proof. auto. Qed.
