@@ -1,6 +1,6 @@
 From Linden Require Import ProofSetup.
 From Linden.Semantics Require Import Examples Chars Groups GroupMapLemmas.
-From Linden.Rewriting Require Import Unamb RegexpTree.
+From Linden.Rewriting Require Import Unamb RegexpTree Examples.
 Import FlatMap.
 
 (** * Some rewrites on lookarounds *)
