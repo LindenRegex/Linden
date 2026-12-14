@@ -1,5 +1,5 @@
 From Linden Require Import ProofSetup.
-From Linden.Rewriting Require Import Examples FlatMap ForcedQuant Associativity Distributivity.
+From Linden.Rewriting Require Import Examples FlatMap ForcedQuant Associativity Distributivity InfQuantified.
 
 Coercion nat_to_N (n: nat) := NoI.N n.
 
@@ -11,7 +11,7 @@ Section RegexpTree.
   Context {params: LindenParameters}.
   Context (rer: RegExpRecord).
 
-  (*|
+(*|
 ## Bounded repetitions
 |*)
 
@@ -31,7 +31,7 @@ Section RegexpTree.
           eapply quantified_S_equiv_forward. }
         etransitivity.
         { symmetry.
-          eapply sequence_assoc_equiv. }
+          eapply seq_assoc. }
         eapply seq_equiv_dir.
         reflexivity.
         auto.
@@ -51,7 +51,7 @@ Section RegexpTree.
         { symmetry.
           eapply quantified_S_equiv_backward. }
         etransitivity.
-        { eapply sequence_assoc_equiv. }
+        { eapply seq_assoc. }
         eapply seq_equiv_dir.
         auto.
         reflexivity.
@@ -118,7 +118,7 @@ Section RegexpTree.
           eapply quantified_S_equiv_forward. }
         etransitivity.
         { symmetry.
-          eapply sequence_assoc_equiv. }
+          eapply seq_assoc. }
         eapply seq_equiv_dir.
         apply forced_equiv.
         auto.
@@ -146,7 +146,7 @@ Section RegexpTree.
         { symmetry.
           eapply quantified_S_equiv_backward. }
         etransitivity.
-        { eapply sequence_assoc_equiv. }
+        { eapply seq_assoc. }
         eapply seq_equiv_dir.
         auto.
         apply forced_equiv.
@@ -223,7 +223,7 @@ Section RegexpTree.
                         /       \
                       /          \
                 r{0,n-1}        Match
-     *)
+    *)
     (* By induction hypothesis, the leaves of the subtrees r{0,m}r{0,n}
     and r{0,m+n} are equivalent. *)
     (* On the left, however, we have an extra branch, r{0,n-1}. We then argue
@@ -231,38 +231,9 @@ Section RegexpTree.
     leaves of the branch r{0,m+n}, and hence are duplicates of the leaves of
     r{0,m+n}, so the equivalence holds. *)
 
-    (* Inclusion of lists (viewed as sets) *)
-    Definition incl {A} (a b: list A) :=
-      forall x, In x a -> In x b.
-
-    (* Function inclusion with propositional functions: when for all a, f1(a) ⊆ f2(a). *)
-    (* We will use this notion with f1 := act_from_leaf [r{0,n-1}] and
-    f2 := act_from_leaf [r{0,m+n}]. *)
-    Definition funct_incl {A B} (f1 f2: A -> list B -> Prop) :=
-      forall a l1 l2, f1 a l1 -> f2 a l2 -> incl l1 l2.
-
-    Lemma flatmap_incl {A B}:
-      forall (leaves: list A) (f1 f2: A -> list B -> Prop) leaves1 leaves2,
-        FlatMap leaves f1 leaves1 ->
-        FlatMap leaves f2 leaves2 ->
-        funct_incl f1 f2 ->
-        incl leaves1 leaves2.
-    Proof.
-      intros leaves f1 f2 leaves1 leaves2 FM1 FM2 INCL.
-      generalize dependent leaves2.
-      induction FM1.
-      - intros _ _ _ [].
-      - specialize (IHFM1 INCL). intros leaves2 FM2 lf Hin.
-        inversion FM2; subst.
-        specialize (INCL _ _ _ HEAD HEAD0).
-        apply in_app_or in Hin. destruct Hin.
-        + apply in_or_app. left. auto.
-        + apply in_or_app. right. unfold incl in IHFM1. auto.
-    Qed.
-
     (* The inclusion lemma: for all m and d, the leaves of r{0,m} are
     included in those of r{0,m+d}. *)
-    Lemma atmost_leaves_incl' (m: nat) (d: non_neg_integer_or_inf) (g: bool)r:
+    Lemma atmost_leaves_incl' (m: nat) (d: non_neg_integer_or_inf) (g: bool) r:
       forall inp gm dir tm tn,
         is_tree rer [Areg (Quantified g 0 m r)] inp gm dir tm ->
         is_tree rer [Areg (Quantified g 0 (m+d)%NoI r)] inp gm dir tn ->
@@ -271,7 +242,7 @@ Section RegexpTree.
       induction m as [|m IHm].
       - intros inp gm dir tm tn TREE_m TREE_n.
         inversion TREE_m; subst. 2: { destruct plus; discriminate. }
-                               inversion SKIP; subst.
+        inversion SKIP; subst.
         inversion TREE_n; subst.
         + inversion SKIP0; subst. unfold incl. auto.
         + inversion SKIP0; subst. simpl.
@@ -304,8 +275,6 @@ Section RegexpTree.
           inversion ACT2; subst. apply IHm; auto.
     Qed.
 
-
-
     (* Specialization to d = n-m *)
     Corollary atmost_leaves_incl_nat (m n: nat) (g: bool) r:
       m <= n ->
@@ -328,41 +297,15 @@ Section RegexpTree.
       intros. apply atmost_leaves_incl' with (m := m) (d := +∞) (r := r) (tm := tm) (g := g); auto.
     Qed.
 
-    Lemma leaves_equiv_incl':
-      forall a b c: list leaf,
-        leaves_equiv [] a b ->
-        incl c b ->
-        leaves_equiv [] (a ++ c) b.
-    Proof.
-      intros. symmetry. rewrite <- app_nil_r with (l := b).
-      apply leaves_equiv_app2.
-      - now symmetry.
-      - rewrite app_nil_r. induction c.
-        + reflexivity.
-        + destruct a0 as [inp gm]. apply equiv_seen_right.
-          * apply is_seen_spec. unfold incl in H0. apply H0. left. reflexivity.
-          * apply IHc. intros x Hin. apply H0. right. auto.
-    Qed.
-
-    Lemma leaves_equiv_incl:
-      forall a b c d e: list leaf,
-        leaves_equiv [] a b -> leaves_equiv [] d e ->
-        incl c b ->
-        leaves_equiv [] (a ++ c ++ d) (b ++ e).
-    Proof.
-      intros. rewrite app_assoc.
-      apply leaves_equiv_app; auto. apply leaves_equiv_incl'; auto.
-    Qed.
-
     Lemma atmost_atmost_equiv_actions_mnat (m: nat) (n: non_neg_integer_or_inf) r:
       forall dir, actions_equiv_dir rer dir [Areg (Quantified true 0 m r); Areg (Quantified true 0 n r)]
-                    [Areg (Quantified true 0 (NoI.add m n) r)].
+        [Areg (Quantified true 0 (NoI.add m n) r)].
     Proof.
       induction m as [|m IHm].
       - simpl. replace (match n with | NoI.N r' => NoI.N r' | +∞ => +∞ end) with n by now destruct n.
         unfold actions_equiv_dir. intros dir inp gm t1 t2 TREE1 TREE2.
         inversion TREE1; subst. 2: { destruct plus; discriminate. }
-                              replace t2 with t1 by eauto using is_tree_determ. reflexivity.
+        replace t2 with t1 by eauto using is_tree_determ. reflexivity.
       - intros dir i gm tr1 tr2 TREE1 TREE2.
         inversion TREE1; subst. inversion TREE2; subst. 1: destruct n; discriminate. inversion SKIP0; subst.
         simpl. clear TREE1 TREE2 SKIP0.
@@ -380,12 +323,12 @@ Section RegexpTree.
         + inversion SKIP0; subst. simpl.
           clear SKIP SKIP0.
           change (match plus with
-                  | NoI.N r' => NoI.N (S r')
-                  | +∞ => +∞
-                  end) with (1 + plus)%NoI in *. rename plus into n.
+                   | NoI.N r' => NoI.N (S r')
+                   | +∞ => +∞
+                   end) with (1 + plus)%NoI in *. rename plus into n.
           assert (INCL: incl (tree_leaves titer1 (GroupMap.reset (def_groups r) gm) i
-                                dir) (tree_leaves titer0 (GroupMap.reset (def_groups r) gm) i
-                                        dir)). {
+            dir) (tree_leaves titer0 (GroupMap.reset (def_groups r) gm) i
+            dir)). {
             assert (TREErcheck: exists trcheck, is_tree rer [Areg r; Acheck i] i (GroupMap.reset (def_groups r) gm) dir trcheck)
               by (eexists; eapply compute_tr_is_tree).
             destruct TREErcheck as [trcheck TREErcheck].
@@ -399,7 +342,7 @@ Section RegexpTree.
             - simpl in TREE0. replace t0 with t by eauto using is_tree_determ. unfold incl. auto.
           }
           assert (EQUIV: leaves_equiv [] (tree_leaves titer (GroupMap.reset (def_groups r) gm) i
-                                            dir) (tree_leaves titer0 (GroupMap.reset (def_groups r) gm) i dir)). {
+            dir) (tree_leaves titer0 (GroupMap.reset (def_groups r) gm) i dir)). {
             clear INCL ISTREE2 titer1.
             remember (GroupMap.reset (def_groups r) gm) as gm'. clear gm Heqgm'.
             remember i as i' in ISTREE1 at 1, ISTREE0 at 1. clear Heqi'.
@@ -411,7 +354,7 @@ Section RegexpTree.
 
     Lemma atmost_atmost_equiv_actions_minf (n: non_neg_integer_or_inf) r:
       forall dir, actions_equiv_dir rer dir [Areg (Quantified true 0 +∞ r); Areg (Quantified true 0 n r)]
-                    [Areg (Quantified true 0 +∞ r)].
+        [Areg (Quantified true 0 +∞ r)].
     Proof.
       unfold actions_equiv_dir.
       intros dir inp.
@@ -425,14 +368,14 @@ Section RegexpTree.
         inversion TREE1; subst. inversion TREE2; subst.
         inversion SKIP0; subst. unfold tree_equiv_tr_dir. simpl.
         assert (NO_LEAVES: actions_no_leaves rer [Areg r; Acheck inp; Areg (Quantified true 0 plus r);
-                                                  Areg (Quantified true 0 n r)] dir). {
+          Areg (Quantified true 0 n r)] dir). {
           apply actions_no_leaves_add_left with (a := [Areg r]).
           apply actions_no_leaves_add_right with (a := [Acheck inp]) (b := [Areg (Quantified true 0 plus r);
-                                                                            Areg (Quantified true 0 n r)]).
+            Areg (Quantified true 0 n r)]).
           apply check_end_no_leaves. lia.
         }
         assert (NO_LEAVES0: actions_no_leaves rer [Areg r; Acheck inp;
-                                                   Areg (Quantified true 0 plus0 r)] dir). {
+          Areg (Quantified true 0 plus0 r)] dir). {
           apply actions_no_leaves_add_left with (a := [Areg r]).
           apply actions_no_leaves_add_right with (a := [Acheck inp]) (b := [Areg (Quantified true 0 plus0 r)]).
           apply check_end_no_leaves. lia.
@@ -444,7 +387,7 @@ Section RegexpTree.
         + inversion SKIP0; subst. simpl. reflexivity.
         + inversion SKIP0; subst. simpl.
           assert (NO_LEAVES1: actions_no_leaves rer [Areg r; Acheck inp;
-                                                     Areg (Quantified true 0 plus1 r)] dir). {
+            Areg (Quantified true 0 plus1 r)] dir). {
             apply actions_no_leaves_add_left with (a := [Areg r]).
             apply actions_no_leaves_add_right with (a := [Acheck inp]) (b := [Areg (Quantified true 0 plus1 r)]).
             apply check_end_no_leaves. lia.
@@ -459,8 +402,8 @@ Section RegexpTree.
         assert (plus0 = +∞). { destruct plus0; try discriminate. reflexivity. }
         subst plus plus0. clear H1 H2.
         assert (EQUIV: leaves_equiv []
-                         (tree_leaves titer (GroupMap.reset (def_groups r) gm) inp dir)
-                         (tree_leaves titer0 (GroupMap.reset (def_groups r) gm) inp dir)). {
+          (tree_leaves titer (GroupMap.reset (def_groups r) gm) inp dir)
+          (tree_leaves titer0 (GroupMap.reset (def_groups r) gm) inp dir)). {
           apply actions_equiv_interm_prop with
             (rer := rer)
             (a1 := [Areg r; Acheck inp]) (a2 := [Areg r; Acheck inp])
@@ -484,8 +427,8 @@ Section RegexpTree.
           apply leaves_equiv_app. 2: reflexivity. auto.
         + rename plus into n. inversion SKIP0; subst; clear SKIP0. simpl.
           assert (INCL: incl (tree_leaves titer1 (GroupMap.reset (def_groups r) gm) inp
-                                dir) (tree_leaves titer0 (GroupMap.reset (def_groups r) gm) inp
-                                        dir)). {
+            dir) (tree_leaves titer0 (GroupMap.reset (def_groups r) gm) inp
+            dir)). {
             assert (TREErcheck: exists trcheck, is_tree rer [Areg r; Acheck inp] inp (GroupMap.reset (def_groups r) gm) dir trcheck)
               by (eexists; eapply compute_tr_is_tree).
             destruct TREErcheck as [trcheck TREErcheck].
@@ -641,48 +584,10 @@ Section RegexpTree.
       apply atmost_bounded_backward.
     Qed.
 
-    (** * Proving open  greedy on both sides **)
+    (** * Proving open greedy on both sides **)
 
-    (** Helpers to prove tree equality by other equalities and inclusions**)
-    Lemma leaves_equiv_incl2:
-      forall a b c,
-        incl b a ->
-        leaves_equiv [] a c ->
-        leaves_equiv [] (a ++ b) c.
-    Proof. 
-      intros. rewrite <- app_nil_r. eapply leaves_equiv_app2.
-      assumption. rewrite app_nil_r. revert a H H0.
-      induction b. intros a H H0. reflexivity.
-      intros. destruct a. constructor.
-      rewrite is_seen_spec. eapply H; eauto. simpl. left. reflexivity.
-      eapply IHb; eauto. intros x iA. specialize (H x). simpl in H.
-      eapply H. right; auto.
-    Qed.
-
-    Lemma leaves_equiv_incl3:
-      forall a b c d,
-        incl c a ->
-        leaves_equiv [] (a ++ b) d ->
-        leaves_equiv [] (a ++ b ++ c) d.
-    Proof.
-      intros. rewrite app_assoc.
-      eapply leaves_equiv_incl2 ; eauto.
-      intros x xIa. apply in_or_app. left. auto.
-    Qed.
-
-    Lemma leaves_equiv_incl4:
-      forall a b c d e: list leaf,
-        leaves_equiv [] a b ->
-        leaves_equiv [] c e ->
-        incl d a ->
-        leaves_equiv [] (a ++ c ++ d) (b ++ e).
-    Proof.
-      intros.
-      apply leaves_equiv_incl3. assumption.
-      apply leaves_equiv_app; auto.
-    Qed.
-
-    (* A quantified always contains the current group and input*)
+    (** Helpers to prove tree equality by other equalities and inclusions **)
+    (* A quantified always contains the current group and input *)
     Lemma atmost_leaves_incl_self (d: non_neg_integer_or_inf) (g: bool)r:
       forall inp gm1  dir tm,
         is_tree rer [Areg (Quantified g 0 d r)] inp gm1 dir tm ->
@@ -695,8 +600,8 @@ Section RegexpTree.
       destruct d; eapply H; auto.
       destruct plus; discriminate.
     Qed.
-    
-    (* A quantified followed by another quantified always contains the current group and input*)
+
+    (* A quantified followed by another quantified always contains the current group and input *)
     Lemma atmost_leaves_incl_self_double (d1 d2: non_neg_integer_or_inf) (g1 g2: bool)r:
       forall inp gm1 dir tm,
         is_tree rer [Areg (Quantified g1 0 d1 r); Areg (Quantified g2 0 d2 r)] inp gm1 dir tm ->
@@ -710,13 +615,13 @@ Section RegexpTree.
       apply in_or_app. right. assumption.
       constructor. inversion iA; auto. inversion H.
       apply atmost_leaves_incl_self in SKIP. intros x iA.
-      specialize (SKIP x iA). destruct g1; simpl; apply in_or_app. 
+      specialize (SKIP x iA). destruct g1; simpl; apply in_or_app.
       right. assumption. left. assumption.
     Qed.
 
-    (** Induction helper, but instead than with equality it works for inclusivity**)
+    (** Induction helper, but instead of equality it works for inclusivity **)
     Lemma quantifier_inf_step_advances_incl:
-      forall i r  dir acts1 acts2 g t1 t2, 
+      forall i r  dir acts1 acts2 g t1 t2,
         is_tree rer ([Areg r; Acheck i] ++ acts1) i g dir t1 ->
         is_tree rer ([Areg r; Acheck i] ++ acts2) i g dir t2 ->
         (forall i' gm' t3 t4, is_tree rer acts1 i' gm' dir t3 ->
@@ -744,14 +649,14 @@ Section RegexpTree.
         2: contradiction.
         2: right; eapply IHl1; eauto.
         clear IHl1.
-        revert x cx. eapply H1; eauto. 
+        revert x cx. eapply H1; eauto.
         eapply strict_suffix_remaining_length. auto.
     Qed.
 
-    
-    Lemma quant_seg_incl (n: nat):
-      forall r inp gm g d1 d2 dir tm  tn ,
-        is_tree rer ([Areg (Quantified true 0 +∞ r);Areg (Quantified g 0 d1 r)]) inp gm dir tm ->
+    (* r{0,}r{0, d1} always includes r{0, d2}? *)
+    Lemma quantified_opengreedy_open_incl_openlazy (n: nat):
+      forall r inp gm g d1 d2 dir tm tn ,
+        is_tree rer ([Areg (Quantified true 0 +∞ r); Areg (Quantified g 0 d1 r)]) inp gm dir tm ->
         is_tree rer  ([Areg (Quantified false 0 d2 r)]) inp gm dir tn ->
         incl (tree_leaves tn gm inp dir) (tree_leaves tm gm inp dir).
     Proof.
@@ -759,8 +664,8 @@ Section RegexpTree.
       assert (Hlength_le: remaining_length inp dir <= l) by lia. clear Heql. generalize dependent inp. revert tm tn d1 d2 gm.
       induction l; intros.
       - specialize (is_tree_productivity rer [Areg (Quantified g 0 d1 r)] inp gm dir) as [t5 T5].
-        eapply quantifier_null_length_skip with (acts := [Areg (Quantified g 0 d1 r)])in H; eauto; eauto.
-        eapply quantifier_null_length in T5, H0; auto. rewrite H, T5, H0. intros x xIn; assumption.
+        eapply quantified_null_length_skip with (acts := [Areg (Quantified g 0 d1 r)])in H; eauto; eauto.
+        eapply quantified_null_length in T5, H0; auto. rewrite H, T5, H0. intros x xIn; assumption.
       - inversion H0.
         + inversion SKIP. subst. simpl. eapply atmost_leaves_incl_self_double; eauto.
         + subst. simpl. intros x xIn. apply in_app_or in xIn as [cx | cy]. revert x cx.
@@ -768,16 +673,14 @@ Section RegexpTree.
           inversion H; subst. simpl. eapply in_or_app. left.
           eapply quantifier_inf_step_advances_incl with
             (acts1 := [Areg (Quantified false 0 plus r)])
-            (acts2 := [Areg (Quantified true 0 plus0 r); Areg (Quantified g 0 d1 r)]); eauto.
+            (acts2 := [Areg (Quantified true 0 plus0 r); Areg (Quantified g 0 d1 r)]);
+            eauto.
           destruct plus0. discriminate.
-          intros. eapply IHl; eauto. 
+          intros. eapply IHl; eauto.
           lia.
     Qed.
-    
-    
-    
-    
-    Lemma atmost_atmost_equiv_actions_trueinf_false (n: non_neg_integer_or_inf) r:
+
+    Lemma atmost_atmost_equiv_actions_minf_lazy (n: non_neg_integer_or_inf) r:
       forall dir ,
         actions_equiv_dir rer dir [Areg (Quantified true 0 +∞ r); Areg (Quantified false 0 n r)] [Areg (Quantified true 0 +∞ r)].
     Proof.
@@ -786,18 +689,18 @@ Section RegexpTree.
       remember (remaining_length i dir) as l.
       assert (Hlength_le: remaining_length i dir <= l) by lia. clear Heql. generalize dependent i.
       induction l; intros i HeqL gm t1 t2 T1 T2.
-      - eapply quantifier_null_length in T2; auto.
+      - eapply quantified_null_length in T2; auto.
         specialize (is_tree_productivity rer [Areg (Quantified false 0 n r)] i gm dir) as [t3 T3].
-        eapply quantifier_null_length_skip with (acts := [Areg (Quantified false 0 n r)])in T1; eauto.
-        eapply quantifier_null_length in T3; subst; auto. rewrite T2, T1, T3. reflexivity.
+        eapply quantified_null_length_skip with (acts := [Areg (Quantified false 0 n r)])in T1; eauto.
+        eapply quantified_null_length in T3; subst; auto. rewrite T2, T1, T3. reflexivity.
       - inversion T1; inversion T2; inversion SKIP; subst. simpl.
         +  apply leaves_equiv_app.
-           eapply quantifier_inf_step_advances with (r := r) (acts2 := [Areg (Quantified true 0 plus0 r)]) (acts1 := [Areg (Quantified true 0 plus r); Areg (Quantified false 0 (NoI.N 0) r)]); eauto.
+           eapply step_advances_eqs with (r := r) (acts2 := [Areg (Quantified true 0 plus0 r)]) (acts1 := [Areg (Quantified true 0 plus r); Areg (Quantified false 0 (NoI.N 0) r)]); eauto.
            destruct plus0, plus; try discriminate.
            intros; eapply IHl; eauto. lia.
            inversion SKIP0; inversion SKIP1; subst; reflexivity.
         + simpl in *. apply leaves_equiv_incl4.
-          eapply quantifier_inf_step_advances; eauto.
+          eapply step_advances_eqs; eauto.
           exact ISTREE1. exact ISTREE0. intros.
           destruct plus, plus0; try discriminate.
           eapply IHl; eauto. lia.
@@ -806,88 +709,171 @@ Section RegexpTree.
           clear SKIP1 ISTREE0 T2 T1 H9 H1 SKIP0 IHl.
           specialize (is_tree_productivity rer [Areg (Quantified false 0 plus1 r)] i gm dir) as [t4 T4].
           specialize (is_tree_productivity rer [Areg (Quantified true 0 +∞ r);
-                                                Areg
-                                                  (Quantified false 0 match plus1 with
-                                                     | NoI.N r' => NoI.N (S r')
-                                                     | +∞ => +∞
-                                                     end
-                                                     r)] i gm dir) as [t5 T5].
+                                                Areg (Quantified false 0 match plus1 with
+                                                        | NoI.N r' => NoI.N (S r')
+                                                        | +∞ => +∞
+                                                        end
+                                                        r)] i gm dir) as [t5 T5].
           eapply quantifier_inf_step_advances_incl with
             (acts1 := [Areg (Quantified false 0 plus1 r)])
             (acts2 := [Areg (Quantified true 0 +∞ r); Areg (Quantified false 0 match plus1 with | NoI.N r' => NoI.N (S r') | +∞ => +∞ end r)]); simpl; eauto.
-          intros; eapply quant_seg_incl; eauto.
+          intros; eapply quantified_opengreedy_open_incl_openlazy; eauto.
     Qed.
 
-    
-    Lemma atmost_atmost_equiv_actions_false_trueinf (n: non_neg_integer_or_inf) r:
+    Lemma atmost_atmost_equiv_actions_lazy_minf (n: non_neg_integer_or_inf) r:
       forall dir ,
         actions_equiv_dir rer dir [Areg (Quantified false 0 n r); Areg (Quantified true 0 +∞ r)] [Areg (Quantified true 0 +∞ r)].
     Proof.
       intros dir i.
       unfold tree_equiv_tr_dir.
-      remember (remaining_length i dir) as l. 
+      remember (remaining_length i dir) as l.
       assert (Hlength_le: remaining_length i dir <= l) by lia. clear Heql. generalize dependent i. revert n.
       induction l; intros n i HeqL gm t1 t2 T1 T2.
-      - eapply quantifier_null_length in T2.
+      - eapply quantified_null_length in T2.
         specialize (is_tree_productivity rer [Areg (Quantified true 0 +∞ r)] i gm dir) as [t3 T3].
-        eapply quantifier_null_length_skip with (acts := [Areg (Quantified true 0 +∞ r)])in T1; eauto. 2: lia.
-        eapply quantifier_null_length in T3; eauto. rewrite T2, T1, T3. reflexivity.
+        eapply quantified_null_length_skip with (acts := [Areg (Quantified true 0 +∞ r)])in T1; eauto. 2: lia.
+        eapply quantified_null_length in T3; eauto. rewrite T2, T1, T3. reflexivity.
       - apply Nat.lt_eq_cases in HeqL as [cx | cy].
         eapply IHl; eauto. lia.
         inversion T1; inversion T2;  subst. simpl.
         eapply is_tree_determ in T2; eauto. subst; reflexivity.
-        simpl. eapply leaves_equiv_app5. inversion SKIP; subst. simpl.
+        simpl. eapply leaves_equiv_app4. inversion SKIP; subst. simpl.
         destruct plus1, plus0; try discriminate.
         eapply leaves_equiv_app. eapply is_tree_determ  with (t1 := titer1) in ISTREE0; eauto.
         subst. reflexivity.
         inversion SKIP0; inversion SKIP1; subst. reflexivity.
-        eapply quantifier_inf_step_advances with (acts2 := [Areg (Quantified true 0 plus0 r)]) (acts1 := [Areg (Quantified false 0 plus r); Areg (Quantified true 0 +∞ r)]); eauto.
+        eapply step_advances_eqs with (acts2 := [Areg (Quantified true 0 plus0 r)]) (acts1 := [Areg (Quantified false 0 plus r); Areg (Quantified true 0 +∞ r)]); eauto.
         destruct plus0. discriminate.
         intros. eapply IHl; eauto. lia.
     Qed.
 
+    (** * FINAL OPEN GREEDY REWRITES *)
+    (* The two first rewrites presented are r{0,}r{0, d}? ~ r{0,} and
+    r{0, d}?r{0,} ~ r{0,} with the other rewrites only being
+    an explicit form of the bounded_atmost_forward and atmost_bounded_backward rules
+    applyed to the two first rewrites. *)
 
+    (* r{0, d1} r{0,} ~ r{0,} *)
     Lemma quantified_open_greedy_left:
-    forall r delta1 g,
-      (Sequence (Quantified g 0 delta1 r) (Quantified true 0 +∞ r))
-        ≅[rer] (Quantified true 0 +∞ r).
-  Proof.
-    intros r delta1 g.
-    destruct g.
-    - (** True case (already proven) **)
-      etransitivity. eapply atmost_atmost_equiv; eauto.
-      destruct delta1; reflexivity.
-    - (** False case (list analysis) **)
-      split. simpl.  solve_groups_equiv.
-      intros i g t1 t2 T1 T2. destruct dir.
-      + inversion T1; subst; clear T1.
-        simpl in CONT. eapply atmost_atmost_equiv_actions_false_trueinf; eauto.
-      + inversion T1; subst; clear T1.
-        simpl in CONT. eapply atmost_atmost_equiv_actions_trueinf_false; eauto.
-  Qed.
-  
-  Lemma quantified_open_greedy_right:
-    forall r delta1 g,
-      (Sequence (Quantified true 0 +∞ r) (Quantified g 0 delta1 r))
-        ≅[rer] (Quantified true 0 +∞ r).
-  Proof.
-    intros r delta1 g.
-    destruct g.
-    - (** True case (already proven) **)
-      etransitivity. eapply atmost_atmost_equiv; eauto.
-      destruct delta1; reflexivity.
-    - (** False case (list analysis) **)
-      split. simpl. solve_groups_equiv.
-      intros i g t1 t2 T1 T2. destruct dir.
-      + inversion T1; subst; clear T1.
-        simpl in CONT. eapply atmost_atmost_equiv_actions_trueinf_false; eauto.
-      + inversion T1; subst; clear T1.
-        simpl in CONT. eapply atmost_atmost_equiv_actions_false_trueinf; eauto.
-  Qed.
+      forall r delta1 g,
+        (Sequence (Quantified g 0 delta1 r) (Quantified true 0 +∞ r))
+          ≅[rer] (Quantified true 0 +∞ r).
+    Proof.
+      intros r delta1 g.
+      destruct g.
+      - (** True case (already proven) **)
+        etransitivity. eapply atmost_atmost_equiv; eauto.
+        destruct delta1; reflexivity.
+      - (** False case (list analysis) **)
+        split. simpl.  solve_groups_equiv.
+        intros i g t1 t2 T1 T2. destruct dir.
+        + inversion T1; subst; clear T1.
+          simpl in CONT. eapply atmost_atmost_equiv_actions_lazy_minf; eauto.
+        + inversion T1; subst; clear T1.
+          simpl in CONT. eapply atmost_atmost_equiv_actions_minf_lazy; eauto.
+    Qed.
 
+    (* r{0,} r{0, d1} ~ r{0,} *)
+    Lemma quantified_open_greedy_right:
+      forall r delta1 g,
+        (Sequence (Quantified true 0 +∞ r) (Quantified g 0 delta1 r))
+          ≅[rer] (Quantified true 0 +∞ r).
+    Proof.
+      intros r delta1 g.
+      destruct g.
+      - (** True case (already proven) **)
+        etransitivity. eapply atmost_atmost_equiv; eauto.
+        destruct delta1; reflexivity.
+      - (** False case (list analysis) **)
+        split. simpl. solve_groups_equiv.
+        intros i g t1 t2 T1 T2. destruct dir.
+        + inversion T1; subst; clear T1.
+          simpl in CONT. eapply atmost_atmost_equiv_actions_minf_lazy; eauto.
+        + inversion T1; subst; clear T1.
+          simpl in CONT. eapply atmost_atmost_equiv_actions_lazy_minf; eauto.
+    Qed.
+
+    Lemma quantified_open_greedy_right_forward:
+      forall r min delta1 g,
+        (Sequence (Quantified true min  +∞ r) (Quantified g 0 delta1 r))
+          ≅[rer][forward] (Quantified true min +∞ r).
+    Proof.
+      intros r min delta1 g.
+      etransitivity. {
+        eapply seq_equiv_dir. symmetry. eapply bounded_atmost_forward; auto.
+        reflexivity.
+      } etransitivity. {
+        symmetry. eapply seq_assoc.
+      }
+      etransitivity. {
+        eapply seq_equiv_dir. reflexivity.
+        eapply quantified_open_greedy_right; auto.
+      }
+      eapply bounded_atmost_forward; auto.
+    Qed.
+
+    Lemma quantified_open_greedy_right_backward:
+      forall r min delta1 g,
+        (Sequence (Quantified true 0  +∞ r) (Quantified g min delta1 r))
+          ≅[rer][backward] (Quantified true min +∞ r).
+    Proof.
+      intros r min delta1 g.
+      etransitivity. {
+        eapply seq_equiv_dir. reflexivity.
+        symmetry. eapply atmost_bounded_backward; auto.
+      } etransitivity. {
+        eapply seq_assoc.
+      } etransitivity. {
+        eapply seq_equiv_dir. eapply quantified_open_greedy_right; auto.
+        reflexivity.
+      }
+      destruct g. eapply atmost_bounded_backward; eauto.
+      etransitivity. eapply seq_equiv_dir. reflexivity.
+      symmetry. eapply forced_equiv. eapply atmost_bounded_backward; auto.
+    Qed.
+
+    Lemma quantified_open_greedy_left_forward:
+      forall r min delta1 g,
+        (Sequence (Quantified g min delta1 r) (Quantified true 0 +∞ r))
+          ≅[rer][forward] (Quantified true min +∞ r).
+    Proof.
+      intros r min delta1 g.
+      etransitivity. {
+        eapply seq_equiv_dir.
+        symmetry. eapply bounded_atmost_forward; auto.
+        reflexivity.
+      } etransitivity. {
+        symmetry. eapply seq_assoc.
+      } etransitivity. {
+        eapply seq_equiv_dir. reflexivity.
+        eapply quantified_open_greedy_left; auto.
+      }
+      destruct g. eapply bounded_atmost_forward; eauto.
+      etransitivity. eapply seq_equiv_dir.
+      symmetry. eapply forced_equiv. reflexivity.
+      eapply bounded_atmost_forward; auto.
+    Qed.
+
+    Lemma quantified_open_greedy_left_backward:
+      forall r min delta1 g,
+        (Sequence (Quantified g 0 delta1 r) (Quantified true min +∞ r))
+          ≅[rer][backward] (Quantified true min +∞ r).
+    Proof.
+      intros r min delta1 g.
+      etransitivity. {
+        eapply seq_equiv_dir. reflexivity.
+        symmetry. eapply atmost_bounded_backward; auto.
+      }
+      etransitivity. {
+        eapply seq_assoc.
+      } etransitivity. {
+        eapply seq_equiv_dir. eapply quantified_open_greedy_left; auto.
+        reflexivity.
+      } eapply atmost_bounded_backward; auto.
+    Qed.
   End BoundedRepetitions.
 
-  (*|
+(*|
 ## Character classes
 
 Illustrative examples taken from https://github.com/DmitrySoshnikov/regexp-tree/tree/master/src/optimizer (not complete).
@@ -945,4 +931,3 @@ Illustrative examples taken from https://github.com/DmitrySoshnikov/regexp-tree/
     Qed.
   End CharacterClasses.
 End RegexpTree.
-
