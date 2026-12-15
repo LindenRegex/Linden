@@ -201,7 +201,7 @@ Section Examples.
       Forall (fun a => (exists r, a = Areg r /\ def_groups r = []) \/ (exists i, a = Acheck i)) acts ->
       Forall (fun l: leaf => let (_ , gm1) := l in gm = gm1) (tree_leaves t gm inp dir).
   Proof.
-    intros acts inp gm dir t T1 inA. 
+    intros acts inp gm dir t T1 inA.
     induction T1; simpl; auto; eapply Forall_cons_iff in inA as [[[r [closeR undefR]] | [i checkId]] e2]; try discriminate; auto.
     all: try inversion closeR; try inversion checkId; subst; simpl in undefR; try discriminate.
     - apply read_char_success_advance in READ.
@@ -214,7 +214,7 @@ Section Examples.
       eapply IHT1. eapply Forall_app; split; auto.
       destruct dir; repeat (eapply Forall_cons_iff; split); try eapply FlatMap_nil.
       all: left; eexists; auto.
-    - rewrite undefR in *. simpl in IHT1. eapply IHT1; eauto. 
+    - rewrite undefR in *. simpl in IHT1. eapply IHT1; eauto.
       repeat (eapply Forall_cons_iff; split); auto.
       all: left; eexists; auto.
     - destruct greedy; simpl; eapply Forall_app; split.

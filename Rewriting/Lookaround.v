@@ -41,7 +41,7 @@ Section Lookarounds.
         erewrite <- bounded_atmost_forward.
         eapply Examples.seq_equiv_dir. reflexivity.
         eapply lookaround_quantified_epsilon.
-      } 
+      }
       eapply Examples.quantified_zero_seq_right.
       simpl. eapply incl_refl.
     - etransitivity. {
@@ -51,7 +51,7 @@ Section Lookarounds.
       } eapply Examples.quantified_zero_seq_left.
       simpl. eapply incl_refl.
   Qed.
-  
+
   (* Tactic which simplifies a lookaround until a certain point *)
   Ltac lookaround_simpl :=
     repeat (match goal with
@@ -76,10 +76,11 @@ Section Lookarounds.
 
   (* ((?=r1); rest) ~ r2  if r1 returns a groupmap and rest ~ r2 with the groupmap returned by r1 *)
   Lemma lookaround_advances:
-    forall i g g3 dir t1 t2 t3 lk r1 r2 acts, 
+    forall i g g3 dir t1 t2 t3 lk r1 r2 acts,
       is_tree rer ([Areg (Lookaround lk r1)] ++ acts) i g dir t1 ->
       is_tree rer r2 i g3 dir t2 ->
       is_tree rer [Areg r1] i g (lk_dir lk) t3 ->
+
       (exists g2 t4,
           is_tree rer acts i g2 dir t4 /\
             leaves_equiv [] (tree_leaves t2 g3 i dir) (tree_leaves t4 g2 i dir) /\
@@ -107,6 +108,7 @@ Section Lookarounds.
 
   (* (?=(?=r)s) -> (?=r)(?=s) *)
   Lemma lookaround_seq_rec:
+
     forall r s,
       (Lookaround LookAhead (Sequence (Lookaround LookAhead r) s))
         ≅[rer][forward] Sequence (Lookaround LookAhead r) (Lookaround LookAhead s).
@@ -175,7 +177,7 @@ Section Lookarounds.
       subst. leaves_equiv_t.
     - simpl. reflexivity.
   Qed.
-  
+
   (* (?!=r) (?=r) ~ fail_regex *)
   Lemma lookaround_opps_fails_forward:
     forall lk1 lk2 r ,
@@ -220,15 +222,13 @@ Section Lookarounds.
     - destruct (positivity lk2), (tree_leaves treelk g i (lk_dir lk2)); try destruct l ; reflexivity.
   Qed.
 
-  
-  (* If the group produced by r1 is the same as the group produced by r2 then (?=r1) ~ (?= r2)*)
   Lemma lk_result_eqs_impl_lk_eqs:
     forall lk1 r1 r2 lk2  i g t1 t2  dir,
       is_tree rer [Areg (Lookaround lk1 r1)] i g dir t1 ->
       is_tree rer [Areg (Lookaround lk2 r2)] i g  dir t2 ->
       (forall t3 t4,
           is_tree rer [Areg r1] i g (lk_dir lk1) t3 ->
-          is_tree rer [Areg r2] i g  (lk_dir lk2) t4 -> 
+          is_tree rer [Areg r2] i g  (lk_dir lk2) t4 ->
           (lk_result lk1 t3 g i = lk_result lk2 t4 g i)) ->
       leaves_equiv [] (tree_leaves t1 g i dir) (tree_leaves t2 g i dir).
   Proof.
@@ -300,7 +300,7 @@ Section Lookarounds.
     assumption.
   Qed.
 
-  (* If r defines no groups, and (?=r) returns a group, then it's the group 
+  (* If r defines no groups, and (?=r) returns a group, then it's the group
      originally set as input *)
   Lemma lk_result_returns:
     forall r lk t g g0 i,
@@ -317,11 +317,11 @@ Section Lookarounds.
     remember (tree_leaves t g i (lk_dir lk)) as Tl1. destruct Tl1.
     simpl in LKRes; discriminate.
     destruct l.
-    eapply emptygroups_const_groups; eauto. 
+    eapply emptygroups_const_groups; eauto.
     rewrite <- HeqTl1. simpl. simpl in LKRes. inversion LKRes; subst.
     left. reflexivity.
   Qed.
-  
+
   (* (?= (Charall){0, d}) always returns a group *)
   Lemma charall_lk_rest_returns:
     forall greedy d i g dir t ,
@@ -329,7 +329,7 @@ Section Lookarounds.
       exists g2, lk_result LookAhead t g i = Some g2.
   Proof.
     intros. unfold lk_result.
-    destruct greedy. 
+    destruct greedy.
     2: inversion H; inversion SKIP; subst; simpl; exists g; reflexivity.
     inversion H; subst; simpl.
     - inversion SKIP; exists g; reflexivity.
@@ -337,7 +337,7 @@ Section Lookarounds.
       destruct l. exists g0; reflexivity.
       simpl. exists g; reflexivity.
   Qed.
-  
+
   (* (?=r(?=s)((Charall){0,d})) ~ (?= rs) *)
   Lemma lookaround_lk_char:
     forall r s greedy d,
@@ -352,11 +352,11 @@ Section Lookarounds.
     inversion T1; inversion T2; subst. clear T1 T2. simpl in CONT, CONT0.
     eapply leaves_equiv_impl_lk_equiv; eauto; simpl. exact CONT. exact CONT0.
     clear t1 t2 CONT CONT0.
-    intros t1 t2 i0 g0 T1 T2. inversion T2; subst. simpl in CONT. 
+    intros t1 t2 i0 g0 T1 T2. inversion T2; subst. simpl in CONT.
     eapply leaves_equiv_impl_lk_equiv; simpl. exact T1. exact CONT. intros.
     inversion H; subst. unfold lk_result at 1. simpl. symmetry.
     epose proof (charall_lk_rest_returns _ _ _ _ _ _ H0) as [g2 lkRes].
     assert (def_groups (Quantified greedy 0 d (Character CdAll)) = []) as GROUPEMPT by reflexivity.
-    eapply lk_result_returns in GROUPEMPT; eauto; subst; simpl; eauto. 
+    eapply lk_result_returns in GROUPEMPT; eauto; subst; simpl; eauto.
   Qed.
 End Lookarounds.

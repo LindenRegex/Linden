@@ -4,7 +4,7 @@ From Linden.Rewriting Require Import Examples FlatMap.
 Section InfQuantified.
   Context {params: LindenParameters}.
   Context (rer: RegExpRecord).
-  
+
   (** * INDUCTION ON STRING LENGTH: *)
   (* The next section presents some helper lemmas for induction on the input
      length string.
