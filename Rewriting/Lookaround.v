@@ -235,7 +235,7 @@ Section Lookarounds.
     intros.
     pose proof (is_tree_productivity rer [Areg r1] i g (lk_dir lk1)) as [t3 T3].
     pose proof (is_tree_productivity rer [Areg r2] i g (lk_dir lk2)) as [t4 T4].
-    specialize (H1 _ _ T3 T4). 
+    specialize (H1 _ _ T3 T4).
     remember (lk_result lk1 t3 g i) as l1. destruct l1.
     - eapply lookaround_advances with (acts := []); eauto.
       exists g0, Match. split. constructor. split; auto.
