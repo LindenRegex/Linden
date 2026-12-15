@@ -177,7 +177,7 @@ Section Lookarounds.
   Qed.
   
   (* (?!=r) (?=r) ~ fail_regex *)
-  Lemma lookaround_opps_fails:
+  Lemma lookaround_opps_fails_forward:
     forall lk1 lk2 r ,
       def_groups r = [] ->
       positivity lk1 = false ->
@@ -197,6 +197,29 @@ Section Lookarounds.
       rewrite <- Heql1. reflexivity.
     - destruct (positivity lk1), (tree_leaves treelk g i (lk_dir lk2)); try destruct l ; reflexivity.
   Qed.
+
+  (* (?!=r) (?=r) ~ fail_regex *)
+  Lemma lookaround_opps_fails_backward:
+    forall lk1 lk2 r ,
+      def_groups r = [] ->
+      positivity lk1 = true ->
+      positivity lk2 = false ->
+      lk_dir lk1 = lk_dir lk2 ->
+      (Sequence (Lookaround lk1 r) (Lookaround lk2 r)) ≅[rer][backward] fail_regex.
+  Proof.
+    intros lk1 lk2 r GROUPEMPT neqPos eqDir lkEq.
+    split. simpl. rewrite GROUPEMPT. solve_groups_equiv.
+    intros i g t1 t2 T1 T2. unfold tree_equiv_tr_dir.
+    erewrite fail_regex_fail with (t := t2); eauto.
+    lookaround_simpl.
+    - remember (tree_leaves treelk g i (lk_dir lk2)) as l1.
+      destruct (positivity lk1), (positivity lk2), l1; simpl in RES_LK.
+      all: try reflexivity; try discriminate.
+      inversion RES_LK; subst. lookaround_simpl.
+      rewrite <- Heql1. reflexivity.
+    - destruct (positivity lk2), (tree_leaves treelk g i (lk_dir lk2)); try destruct l ; reflexivity.
+  Qed.
+
   
   (* If the group produced by r1 is the same as the group produced by r2 then (?=r1) ~ (?= r2)*)
   Lemma lk_result_eqs_impl_lk_eqs:
