@@ -188,7 +188,7 @@ Section UnAmbiguity.
         assert (IinT3: In (inp2, gm2) (tree_leaves t3 gm inp dir)).
         { destruct g; simpl; rewrite t; left; reflexivity. }
         assert (inp = inp2) by (eapply input_does_not_back; eauto).
-        assert (gm = gm2) by (eapply emptygroups_const_groups; eauto). 
+        assert (gm = gm2) by (eapply emptygroups_const_groups; eauto).
         inversion TREE; inversion SKIP; subst. simpl. leaves_equiv_t.
         rewrite UNDEFGROUPS in *; simpl in *.
         rewrite app_cons in ISTREE1.
