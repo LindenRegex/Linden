@@ -1,6 +1,6 @@
 From Linden Require Import ProofSetup.
 From Linden.Semantics Require Import Examples Chars Groups GroupMapLemmas.
-From Linden.Rewriting Require Import Unamb RegexpTree.
+From Linden.Rewriting Require Import Unamb RegexpTree Examples.
 Import FlatMap.
 
 (** * Some rewrites on lookarounds *)
@@ -74,83 +74,86 @@ Section Lookarounds.
             | _ => simpl in *; auto
             end).
 
-  (* Acts starting by a lookaround (?=r1) are equal to a regex r2 either if r2 is null and (?=r1) returns
-     noting or r2 is equal to the rest of the acts with the groups created by the lookaround (?= r1) *)
+  (* ((?=r1); rest) ~ r2  if r1 returns a groupmap and rest ~ r2 with the groupmap returned by r1 *)
   Lemma lookaround_advances:
     forall i g g3 dir t1 t2 t3 lk r1 r2 acts, 
       is_tree rer ([Areg (Lookaround lk r1)] ++ acts) i g dir t1 ->
       is_tree rer r2 i g3 dir t2 ->
-      is_tree rer [Areg r1] i g (lk_dir lk) t3 ->  
-      ((exists g2 t4,
-           is_tree rer acts i g2 dir t4 /\
-             leaves_equiv [] (tree_leaves t2 g3 i dir) (tree_leaves t4 g2 i dir) /\
-             lk_result lk t3 g i = Some g2)
-       \/ (
-           tree_leaves t2 g3 i dir = [] /\
-             lk_result lk t3 g i = None
-      )) ->
+      is_tree rer [Areg r1] i g (lk_dir lk) t3 ->
+      (exists g2 t4,
+          is_tree rer acts i g2 dir t4 /\
+            leaves_equiv [] (tree_leaves t2 g3 i dir) (tree_leaves t4 g2 i dir) /\
+            lk_result lk t3 g i = Some g2
+      )  ->
       leaves_equiv [] (tree_leaves t1 g i dir) (tree_leaves t2 g3 i dir).
   Proof.
-    intros i g g3 dir t1 t2 t3 lk r1 r2 acts T1 T2 T3 [[g2 [t4 [T4 [lEq lkRes]]]] | [lEq lkREs]].
-    all: lookaround_simpl; destruct (positivity lk), (tree_leaves treelk g i (lk_dir lk)); lookaround_simpl.
-    all: try destruct l; lookaround_simpl; rewrite lEq; reflexivity.
+    intros i g g3 dir t1 t2 t3 lk r1 r2 acts T1 T2 T3 [g2 [t4 [T4 [lEq lkREs]]]].
+    lookaround_simpl; destruct (positivity lk), (tree_leaves treelk g i (lk_dir lk)); try destruct l; lookaround_simpl.
   Qed.
+
+
+  (* ((?=r1); rest) ~ r2  if r1 returns no groups and r2 returns no leaves *)
+  Lemma lookaround_stops :
+    forall i g  dir t1 t3 lk r1 acts,
+      is_tree rer ([Areg (Lookaround lk r1)] ++ acts) i g dir t1 ->
+      is_tree rer [Areg r1] i g (lk_dir lk) t3 ->
+      lk_result lk t3 g i = None ->
+      leaves_equiv [] (tree_leaves t1 g i dir) [].
+  Proof.
+    intros i g dir t1 t3 lk r1  acts T1 T3 lkRES.
+    all: lookaround_simpl; destruct (positivity lk), (tree_leaves treelk g i (lk_dir lk)); try destruct l; lookaround_simpl; rewrite lEq; reflexivity.
+  Qed.
+
 
   (* (?=(?=r)s) -> (?=r)(?=s) *)
   Lemma lookaround_seq_rec:
-    forall lk r s,
-      lk_dir lk = forward ->
-      positivity lk = true ->
-      (Lookaround lk (Sequence (Lookaround lk r) s))
-        ≅[rer][forward] Sequence (Lookaround lk r) (Lookaround lk s).
-  Proof.
-    intros lk r s lkDIR lkPOS.
-    split. simpl. solve_groups_equiv.
-    intros i g t1 t2 T1 T2. unfold tree_equiv_tr_dir.
-    inversion T2; subst. simpl in CONT. symmetry.
-    pose proof (is_tree_productivity rer [Areg r] i g (lk_dir lk)) as [t3 T3].
-    eapply lookaround_advances with (acts := [Areg (Lookaround lk s)]); eauto.
-    remember (lk_result lk t3 g i) as l1. destruct l1.
-    - left. exists g0. pose proof (is_tree_productivity rer [Areg (Lookaround lk s)] i g0 forward) as [t4 T4]. exists t4. split; auto. split; auto.
-      pose proof (is_tree_productivity rer [Areg s] i g0 (lk_dir lk)) as [t5 T5].
-      symmetry. eapply lookaround_advances with (acts := []); eauto.
-      remember (lk_result lk t5 g0 i) as l2. destruct l2.
-      + left. exists g1. pose proof (is_tree_productivity rer [] i g1 forward) as [t6 T6]. exists t6.
-        split; auto. split; auto.
-        pose proof (is_tree_productivity rer [Areg (Sequence (Lookaround lk r) s)] i g (lk_dir lk)) as [t7 T7]. 
-        eapply lookaround_advances with (acts := []); eauto.
-        left. exists g1, t6. repeat split; auto. reflexivity.
-        rewrite lkDIR in T7. inversion T7; subst; simpl in CONT0.
-        inversion CONT0; subst; eapply is_tree_determ with (t1 := treelk) in T3; eauto; subst.    
-        2: rewrite <- Heql1 in FAIL_LK; discriminate.
-        unfold lk_result; simpl. unfold lk_result in RES_LK, Heql2.
-        remember (tree_res t3 g i (lk_dir lk)) as l1.
-        unfold lk_result in Heql1.
-        destruct (positivity lk); destruct l1; try discriminate; try destruct l; rewrite <- Heql0 in Heql1; inversion Heql1; inversion RES_LK; subst.
-        all: eapply is_tree_determ with (t1 := treecont) in T5; try rewrite lkDIR; eauto; subst.
-        all: rewrite Heql2; rewrite lkDIR; reflexivity.
-      + right. split; auto. inversion T1; subst. clear T1.
-        rewrite lkDIR in TREELK. inversion TREELK; subst.
-        simpl in CONT0.
-        inversion CONT0; eapply is_tree_determ with (t1 := treelk0) in T3; eauto; subst.
-        2: rewrite FAIL_LK in Heql1; discriminate.
-        rewrite RES_LK0 in Heql1; inversion Heql1; subst. rewrite lkDIR in T5.
-        eapply is_tree_determ with (t1 := treecont0) in T5; eauto; subst.
-        inversion TREECONT; subst. simpl.
-        unfold lk_result in Heql2. unfold lk_result in RES_LK0; rewrite first_tree_leaf in Heql2, RES_LK0.
-        destruct (positivity lk), (tree_leaves t3 g i (lk_dir lk)); try destruct l; try discriminate; try reflexivity; simpl in *.
-        all: try inversion RES_LK0; subst.
-        all: try destruct (tree_leaves t5 gmlk0 i (lk_dir lk)).
-        all: try reflexivity; try (simpl in Heql2; destruct l; discriminate).
-    - right. split; auto. inversion T1; auto; subst.
-      rewrite lkDIR in TREELK. inversion TREELK; subst.
-      simpl in CONT0. inversion CONT0; subst; simpl.
-      all: eapply is_tree_determ with (t1 := treelk0) in T3; eauto; subst.
-      rewrite RES_LK0 in Heql1. inversion Heql1.
-      unfold lk_result in RES_LK, FAIL_LK. rewrite lkPOS; reflexivity.
-  Qed.
+    forall r s,
+      (Lookaround LookAhead (Sequence (Lookaround LookAhead r) s))
+        ≅[rer][forward] Sequence (Lookaround LookAhead r) (Lookaround LookAhead s).
+ Proof.
+   intros r s.
+   split. simpl. solve_groups_equiv.
+   intros i g t1 t2 T1 T2. unfold tree_equiv_tr_dir.
+   inversion T2; inversion CONT; subst; simpl.
+   - simpl in CONT.
+     pose proof (is_tree_productivity rer [Areg (Sequence (Lookaround LookAhead r) s)] i g forward) as [t3 T3].
+     epose proof (lookaround_advances _ _ _ _ _ _ _ _ _ _ _ CONT T1 TREELK) as IH.
+     symmetry in IH. apply IH. clear IH. exists gmlk, treecont.
+     repeat (split; auto). inversion TREECONT; subst.
+     + symmetry. apply (lookaround_advances _ _ _ _ _ _ _ _ _ _ _ TREECONT T1 TREELK0).
+       exists gmlk0, treecont0. repeat (split; auto).
+       apply (lookaround_advances _ _ _ _ _ _ _ _ _ _ _ T1 TREECONT0 T3).
+       exists gmlk0, treecont0. repeat (split; auto). { reflexivity. }
+       clear T1 T2 CONT TREECONT0.
+       inversion T3; inversion CONT; subst.
+       2: {
+         eapply is_tree_determ with (t1:= treelk1)in TREELK; auto; subst.
+         rewrite FAIL_LK in RES_LK. discriminate.
+       }
+       eapply is_tree_determ with (t1:= treelk1)in TREELK; auto; subst.
+       rewrite RES_LK1 in RES_LK. inversion RES_LK; subst.
+       eapply is_tree_determ with (t1:= treecont)in TREELK0; auto; subst.
+       unfold lk_result in *; simpl in *.
+       destruct (tree_res treelk g i forward); try discriminate.
+       destruct l. inversion RES_LK1; subst.
+       destruct (tree_res treelk0 gmlk i forward); try discriminate.
+       destruct l; auto.
+     + eapply lookaround_stops with (acts := []); eauto.
+       inversion T3; inversion CONT0;
+         eapply is_tree_determ with (t1:= treelk1)in TREELK; auto; subst.
+       unfold lk_result in *. simpl in *. clear T1 T2 CONT.
+       destruct (tree_res treelk g i forward); try discriminate.
+       destruct l. inversion RES_LK; inversion RES_LK0; subst; auto.
+       eapply is_tree_determ with (t1:= treelk0) in TREECONT0; subst; auto.
+   - inversion T1; subst.
+     2: { reflexivity. }
+     inversion TREELK0; inversion CONT0; subst.
+     2: { reflexivity. }
+     eapply is_tree_determ with (t1 := treelk1) in TREELK; auto; subst.
+     rewrite RES_LK0 in FAIL_LK. discriminate.
+ Qed.
 
-  (* r defines no groups -> (r | Epsilon) ~ Epsilon *)
+  (* r defines no groups -> ((?=r) | Epsilon) ~ Epsilon *)
   Lemma lookaround_no_groups_epsilons:
     forall lk r,
       def_groups r = [] ->
@@ -210,15 +213,18 @@ Section Lookarounds.
     pose proof (is_tree_productivity rer [Areg r1] i g (lk_dir lk1)) as [t3 T3].
     pose proof (is_tree_productivity rer [Areg r2] i g (lk_dir lk2)) as [t4 T4].
     specialize (H1 _ _ T3 T4). 
-    eapply lookaround_advances with (acts := []); eauto.
     remember (lk_result lk1 t3 g i) as l1. destruct l1.
-    - left. exists g0, Match. split. constructor. split; auto.
+    - eapply lookaround_advances with (acts := []); eauto.
+      exists g0, Match. split. constructor. split; auto.
       eapply lookaround_advances with (acts := []); eauto. constructor.
-      left. exists g0, Match. split. constructor. split; auto. reflexivity.
-    - right. split; auto.
+      exists g0, Match. split. constructor. split; auto. reflexivity.
+    - assert (tree_leaves t2 g i dir = []). {
       inversion H0; subst. 2: reflexivity.
       eapply is_tree_determ with (t1 := t4) in TREELK; eauto; subst.
       rewrite <- H1  in RES_LK. discriminate.
+      }
+      rewrite H2.
+      eapply lookaround_stops with (acts := []); eauto.
   Qed.
 
   (* Two lookarounds have the same result if they start by the same regex and the acts
@@ -315,7 +321,7 @@ Section Lookarounds.
       (Lookaround LookAhead (Sequence r (Sequence (Lookaround LookAhead s) (Quantified greedy 0 d (Character CdAll)))))
         ≅[rer] (Lookaround LookAhead (Sequence r s)).
   Proof.
-    intros r s greedy d NOGROUP.
+    intros r s greedy d dir.
     symmetry. etransitivity. eapply lookaround_eqs_lookaround_tail.
     split. simpl. solve_groups_equiv.
     intros i g t1 t2 T1 T2. unfold tree_equiv_tr_dir.
